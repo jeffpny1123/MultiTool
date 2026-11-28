@@ -9,8 +9,15 @@ import * as photo from './photo/editor.js';
 import { openBytes, encodeFor, extOf, FLAT } from './photo/io.js';
 import * as vec from './vector/veditor.js';
 import { docFromSvg, docFromProject, projectKind } from './vector/vdoc.js';
+import * as web from './web/weditor.js';
+import { WebDoc } from './web/wdoc.js';
+import { exportZip } from './web/wexport.js';
+import { WICON } from './web/wicons.js';
 
-let mode = null;           // 'photo' / 'vector'（而家開緊邊個編輯器）
+// 由「網頁工具」打開（index.html#web）：首頁只顯示網頁工具
+const webOnly = location.hash === '#web';
+
+let mode = null;           // 'photo' / 'vector' / 'web'（而家開緊邊個編輯器）
 let curName = '';          // 而家份檔嘅名（連副檔名）
 let recent = CFG.recent || [];
 let saving = null;         // { export } 等緊主程式揀位置
@@ -20,6 +27,7 @@ let dropWait = null;
 const E = {
   photo: { box: 'editor', has: () => photo.hasDoc(), dirty: () => photo.isDirty(), saved: () => photo.markSaved(), title: n => photo.setDocTitle(n), menus: () => photo.menus(), exports: [['png', 'PNG'], ['jpg', 'JPG'], ['webp', 'WebP']], untitled: () => T('ph_untitled') + '.png' },
   vector: { box: 'veditor', has: () => vec.vHasDoc(), dirty: () => vec.vIsDirty(), saved: () => vec.vMarkSaved(), title: n => vec.vSetDocTitle(n), menus: () => vec.vMenus(), exports: [['svg', 'SVG'], ['pdf', 'PDF'], ['png', 'PNG']], untitled: () => T('vc_untitled') + '.svg' },
+  web: { box: 'weditor', has: () => web.wHasDoc(), dirty: () => web.wIsDirty(), saved: () => web.wMarkSaved(), title: n => web.wSetDocTitle(n), menus: () => web.wMenus(), exports: [['zip', 'React + TypeScript (.zip)']], untitled: () => T('w_untitled') + '.rweb' },
 };
 const cur = () => mode && E[mode];
 
@@ -30,8 +38,8 @@ function buildHome() {
     '<div class="hwrap"><div class="htop"><div><h1></h1><div class="hsub"></div></div><span class="grow"></span><button class="rb" id="hWin"></button></div>' +
     '<div class="hcards"></div><div class="hrow"><button class="rb pri" id="hOpen"></button><span class="hdrop"></span></div>' +
     '<div class="hrecent"><div class="hrh"><b></b><span class="grow"></span><button class="rb link" id="hClear"></button></div><div id="recentList"></div></div></div>';
-  h.querySelector('h1').textContent = T('title');
-  h.querySelector('.hsub').textContent = T('sub');
+  h.querySelector('h1').textContent = T(webOnly ? 'w_title' : 'title');
+  h.querySelector('.hsub').textContent = T(webOnly ? 'w_sub' : 'sub');
   $('hWin').textContent = '⧉ ' + T('newwin'); $('hWin').style.display = host ? '' : 'none'; $('hWin').onclick = () => post({ t: 'new-window' });
   $('hOpen').textContent = T('openfile'); $('hOpen').onclick = pick;
   h.querySelector('.hdrop').textContent = T('drop');
@@ -40,15 +48,18 @@ function buildHome() {
   const cards = h.querySelector('.hcards');
   const card = (icon, title, desc, actions) => {
     const c = el('div', 'hcard');
-    const i = el('div', 'hicon'); i.innerHTML = ICON[icon]; c.appendChild(i);
+    const i = el('div', 'hicon'); i.innerHTML = ICON[icon] || icon; c.appendChild(i);
     const t = el('div', 'htext'); t.appendChild(el('b', '', title)); t.appendChild(el('span', '', desc)); c.appendChild(t);
     const a = el('div', 'hact');
     for (const [label, run, pri] of actions) { const b = el('button', 'rb' + (pri ? ' pri' : ''), label); b.onclick = run; a.appendChild(b); }
     c.appendChild(a);
     cards.appendChild(c);
   };
-  card('photo', T('k_photo'), T('k_photo_d'), [[T('new'), () => newDocDlg('photo'), true], [T('open'), pick]]);
-  card('vector', T('k_vector'), T('k_vector_d2'), [[T('new'), () => newDocDlg('vector'), true], [T('open'), pick]]);
+  if (!webOnly) {
+    card('photo', T('k_photo'), T('k_photo_d'), [[T('new'), () => newDocDlg('photo'), true], [T('open'), pick]]);
+    card('vector', T('k_vector'), T('k_vector_d2'), [[T('new'), () => newDocDlg('vector'), true], [T('open'), pick]]);
+  }
+  card(WICON.web, T('k_web'), T('k_web_d'), [[T('new'), () => newDocDlg('web'), true], [T('open'), pick]]);
   drawRecent();
 }
 function drawRecent() {
@@ -72,6 +83,7 @@ function show(m) {
   $('home').classList.toggle('show', !m);
   $('editor').classList.toggle('show', m === 'photo');
   $('veditor').classList.toggle('show', m === 'vector');
+  $('weditor').classList.toggle('show', m === 'web');
   $('ebar').style.display = m ? '' : 'none';
   closeMenus();
   if (m) buildMenubar($('menubar'), E[m].menus().map((d, k) => ({ label: d.label, items: () => E[m].menus()[k].items() })));
@@ -101,7 +113,7 @@ function rename(v) {
 }
 function openDoc(m, d, name, token) {
   show(m);
-  if (m === 'photo') photo.setDoc(d); else vec.vSetDoc(d);
+  if (m === 'photo') photo.setDoc(d); else if (m === 'web') web.wSetDoc(d); else vec.vSetDoc(d);
   setName(name);
   post({ t: 'opened', name, token: token || null });
 }
@@ -109,8 +121,9 @@ function openDoc(m, d, name, token) {
 // ---------- 新增 / 開啟 ----------
 function pick() { post({ t: 'pick' }); }
 function newDocDlg(kind) {
-  kind = kind || mode || 'photo';
+  kind = kind || mode || (webOnly ? 'web' : 'photo');
   if (!okToLeave()) return;
+  if (kind === 'web') { cur() && cur().saved(); openDoc('web', web.wBlank(), E.web.untitled(), null); return; }
   const vector = kind === 'vector';
   const presets = vector
     ? [[794, 1123, 'ps_a4v'], [816, 1056, 'ps_letter'], [1920, 1080, 'ps_hd'], [1080, 1080, 'ps_square'], [512, 512, 'ps_icon'], [1024, 1024, 'ps_logo']]
@@ -141,8 +154,9 @@ async function openFromBytes(buf, name, token) {
   busy(T('loading'));
   try {
     const ext = extOf(name);
-    const kind = ext === 'svg' ? 'vector' : ext === 'rdesign' ? await projectKind(buf) : 'photo';
-    if (kind === 'vector') {
+    const kind = ext === 'rweb' ? 'web' : ext === 'svg' ? 'vector' : ext === 'rdesign' ? await projectKind(buf) : 'photo';
+    if (kind === 'web') { const d = WebDoc.fromBytes(buf); busy(''); cur() && cur().saved(); openDoc('web', d, name, token); }
+    else if (kind === 'vector') {
       show('vector');   // paper.js 要個 canvas 有大細先開得
       const d = ext === 'svg' ? docFromSvg(vec.vScope(), new TextDecoder().decode(buf)) : await docFromProject(vec.vScope(), buf);
       busy(''); cur() && cur().saved(); openDoc('vector', d, name, token);
@@ -164,6 +178,7 @@ function save(as) {
   if (!cur() || !cur().has()) return;
   const ext = extOf(curName);
   if (mode === 'vector') { ask(as, false, ext === 'svg' || ext === 'rdesign' ? ext : 'svg'); return; }
+  if (mode === 'web') { ask(as, false, 'rweb'); return; }
   const layered = photo.currentDoc().layers.length > 1;
   if (!as && layered && FLAT.includes(ext)) {
     dialog(T('ph_flat_t'), T('ph_flat', ext.toUpperCase()), [
@@ -178,7 +193,7 @@ function save(as) {
 function exportAs(ext) { if (cur() && cur().has()) ask(true, true, ext); }
 function ask(as, exp, prefer) {
   saving = { export: exp };
-  const base = curName.replace(/\.[a-z0-9]+$/i, '') || T(mode === 'vector' ? 'vc_untitled' : 'ph_untitled');
+  const base = curName.replace(/\.[a-z0-9]+$/i, '') || T(mode === 'vector' ? 'vc_untitled' : mode === 'web' ? 'w_untitled' : 'ph_untitled');
   post({ t: 'save-ask', as, export: exp, prefer, kind: mode, name: base + '.' + prefer });
   if (!host) onHost({ t: 'save-target', ext: prefer, name: base + '.' + prefer });
 }
@@ -193,7 +208,7 @@ async function writeTo(ext, name) {
   const s = saving; saving = null;
   toast(T('saving'), 60000);
   try {
-    const bytes = mode === 'vector' ? await encodeVector(ext) : await encodeFor(photo.currentDoc(), ext, 0.92);
+    const bytes = mode === 'web' ? (ext === 'zip' ? await exportZip(web.wCurrentDoc().d) : web.wCurrentDoc().bytes()) : mode === 'vector' ? await encodeVector(ext) : await encodeFor(photo.currentDoc(), ext, 0.92);
     sendBytes(bytes, { name, export: !!(s && s.export) });
     if (!host) { window.__last = { bytes, name }; toast('ok'); }
   } catch (e) { console.error(e); toast(T('savefail', e && e.message || e), 7000); }
@@ -241,6 +256,7 @@ function init() {
   const common = { save, exportAs, goHome, open: pick, newWindow: () => post({ t: 'new-window' }), onDirty: () => { } };
   photo.mountEditor({ ...common, newDoc: () => newDocDlg('photo'), fromCanvas: (c, n) => { cur() && cur().saved(); openDoc('photo', photo.docFromCanvas(c, n), E.photo.untitled(), null); } });
   vec.mountVector({ ...common, newDoc: () => newDocDlg('vector') });
+  web.mountWeb({ ...common, newDoc: () => newDocDlg('web') });
   buildHome();
   show(null);
 
@@ -258,13 +274,15 @@ function init() {
     const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (!f) return;
     e.preventDefault(); e.stopPropagation();
+    // 網頁工具：拖圖片入嚟 = 加一張圖（唔係開檔）
+    if (mode === 'web' && f.type.startsWith('image/')) { web.wDropImage(f, e.clientX, e.clientY); return; }
     const own = async () => { dropWait = null; openFromBytes(await f.arrayBuffer(), f.name, null); };
     try { if (host && host.postMessageWithAdditionalObjects) { dropWait = setTimeout(own, 1500); host.postMessageWithAdditionalObjects({ t: 'drop' }, [f]); return; } } catch { }
     own();
   }, true);
   addEventListener('beforeunload', e => { if (cur() && cur().dirty()) { e.preventDefault(); e.returnValue = ''; } });
   if (host) host.addEventListener('message', e => onHost(e.data));
-  window.__design = { onHost, save, newDocDlg, vec, photo };
+  window.__design = { onHost, save, newDocDlg, vec, photo, web, exportZip };
   post({ t: 'ready', page: 'design' });
 }
 init();

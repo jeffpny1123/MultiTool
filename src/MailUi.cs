@@ -156,12 +156,13 @@ internal static class MailWatch
                                 string body = string.Join("\n", hs.OrderByDescending(h => h.Uid).Select(h => $"{(h.From.Length > 0 ? h.From : h.FromAddr)}：{h.Subject}"));
                                 Scripts.Notifier.Send(fresh.Count == 1 ? Lang.F("新郵件（{0}）", a.Email) : Lang.F("{0} 封新郵件（{1}）", fresh.Count, a.Email), body, true, false);
                             }
-                            _ = MailListen.CheckAsync(a, fresh);   // AI 監聽：逐封問 AI 關唔關事（冇監聽內容 / 冇 AI 就乜都唔做）
                             NewMail?.Invoke(a);
                         }
                         Last[a.Id] = Math.Max(prev, max);
                     }
                     else Last[a.Id] = max; // 第一次：記低，唔通知
+                    // AI 監聽：自己記住睇到邊封（存落硬碟），已讀嘅信、閂咗程式期間收到嘅信都會補睇
+                    _ = MailListen.CatchUpAsync(a);
                 }
                 catch (Exception ex) { AppPaths.LogError("檢查新郵件 " + a.Email, ex); }
             }

@@ -39,6 +39,7 @@ internal static class Extensions
     public const string Pdf = "pdf";   // 舊：PDF 修改器（已併入文書工具）
     public const string Office = "office";
     public const string Design = "design";
+    public const string Web = "webtool";
     public const string Image = "image";
     public const string Qr = "qr";
     public const string Translate = "translate";
@@ -68,6 +69,7 @@ internal static class Extensions
         Office or Cad or Mail or Ocr or Translate or Qr or Ledger or Unit or Clipboard => new[] { "doc" },
         // 媒體
         Recorder or Editor or Convert or Image or Design => new[] { "media" },
+        Web => new[] { "doc" },
         // 系統
         Perf or Disk or Window or Repair or Plugins => new[] { "system" },
         // 網絡
@@ -177,6 +179,9 @@ internal static class Extensions
         new(Office, Lang.T("文書工具"),
             Lang.T("一個工具處理文書檔案，開乜檔就用對應嘅編輯器。文件（.docx）：字型、樣式、表格、圖片、頁首頁尾、列印。PDF：加文字、簽名、圖片、螢光筆、塗白，製作同填寫表單，旋轉、刪除、排頁同合併。試算表同簡報之後加入。檔案只喺你部電腦處理；有連接 AI 就可以問內容或者叫 AI 幫手改。"), true,
             Since: "v0.2.9"),
+        new(Web, Lang.T("網頁工具"),
+            Lang.T("唔使寫 code 都砌到網頁：將標題、文字、按鈕、圖片、方塊拖入頁面，自動對齊格線；手機版自動由上至下排，可以再調。完成後匯出 React + TypeScript 專案（Vite），可以繼續改或者放上網。檔案只喺你部電腦處理。"), false,
+            Since: "v0.3.0"),
         new(Design, Lang.T("設計工具"),
             Lang.T("自己嘅修圖同向量繪圖工具。修圖：圖層、混合模式、選取、筆刷、擦膠、填色、裁切同旋轉，開同存 PNG、JPG、WebP。向量繪圖：鋼筆、形狀、文字、對齊同形狀運算，開同存 SVG，匯出 PDF 同 PNG。兩樣都可以存做專案。檔案只喺你部電腦處理。"), false,
             Since: "v0.2.9"),
@@ -204,7 +209,7 @@ internal static class Extensions
 
     /// <summary>工具庫 / 首頁排序：新工具最前，跟住常用嘅，我的腳本第一，測試版最後。</summary>
     private static readonly string[] Order =
-        { Scripts, Office, Cad, Design, Image, Translate, Qr, Ledger, Unit, Cloud, Flash, Nas, Repair, Mail, Plugins, Recorder, Editor, Convert, Clipboard, Perf, Window, Ocr, Replay, Remap, Disk, GameServer, Remote };
+        { Scripts, Office, Cad, Design, Web, Image, Translate, Qr, Ledger, Unit, Cloud, Flash, Nas, Repair, Mail, Plugins, Recorder, Editor, Convert, Clipboard, Perf, Window, Ocr, Replay, Remap, Disk, GameServer, Remote };
 
     private static readonly bool Sorted = SortAll();
 
@@ -276,6 +281,7 @@ internal static class Extensions
         Flash => ("🎮", Ui.Hex(0xE8473C)),
         Office => ("📝", Ui.Hex(0x2F6FED)),
         Design => ("🎨", Ui.Hex(0xD9468F)),
+        Web => ("🌐", Ui.Hex(0x0EA5E9)),
         Doc => ("▦", Ui.Accent),
         "ai" => ("✦", Ui.Accent2),
         "home" => ("⌂", Ui.Accent),

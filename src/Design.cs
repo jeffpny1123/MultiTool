@@ -28,9 +28,14 @@ internal static class DesignLib
     public static string Dir { get; private set; } = "";
 
     /// <summary>開得嘅副檔名（細楷，連點）。</summary>
-    public static readonly string[] Exts = { ".rdesign", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif" };
-    /// <summary>儲存得嘅格式（冇點）：修圖 / 向量繪圖各有一套，次序同 SaveFilter 一樣。</summary>
-    public static string[] SaveExts(bool vector) => vector ? new[] { "rdesign", "svg", "pdf", "png" } : new[] { "rdesign", "png", "jpg", "webp" };
+    public static readonly string[] Exts = { ".rdesign", ".rweb", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif" };
+    /// <summary>儲存得嘅格式（冇點）：修圖 / 向量繪圖 / 網頁各有一套，次序同 SaveFilter 一樣。</summary>
+    public static string[] SaveExts(string kind) => kind switch
+    {
+        "vector" => new[] { "rdesign", "svg", "pdf", "png" },
+        "web" => new[] { "rweb", "zip" },
+        _ => new[] { "rdesign", "png", "jpg", "webp" },
+    };
     public static bool Supported(string path) => Array.IndexOf(Exts, Path.GetExtension(path).ToLowerInvariant()) >= 0;
 
     /// <summary>解壓嵌入嘅編輯器檔案（zip 大細變咗 = 新版本，重新解壓）。</summary>
@@ -298,6 +303,125 @@ internal static class DesignLib
             ["ph_inside"] = Lang.T("內側"),
             ["ph_center"] = Lang.T("居中"),
             ["ph_outside"] = Lang.T("外側"),
+            // ---- 網頁工具 ----
+            ["w_title"] = Lang.T("網頁工具"),
+            ["w_sub"] = Lang.T("唔使寫 code 都砌到網頁：拖放元件、自動對齊格線，匯出 React + TypeScript 專案。檔案只會喺你部電腦處理。"),
+            ["k_web"] = Lang.T("網頁"),
+            ["k_web_d"] = Lang.T("拖放砌網頁，自動對齊格線，手機版自動排好。匯出 React + TypeScript 專案。"),
+            ["w_untitled"] = Lang.T("我的網頁"),
+            ["w_new"] = Lang.T("新網頁"),
+            ["w_export"] = Lang.T("匯出 React 專案"),
+            ["w_m_insert"] = Lang.T("插入"),
+            ["w_p_add"] = Lang.T("元件"),
+            ["w_p_layers"] = Lang.T("結構"),
+            ["w_elements"] = Lang.T("元件（拖入頁面）"),
+            ["w_sections"] = Lang.T("區塊範本"),
+            ["w_addtip"] = Lang.T("拖入頁面，或者撳一下加入揀咗嘅區塊"),
+            ["w_addhelp"] = Lang.T("元件會自動對齊 12 欄格線。雙擊文字直接改字，雙擊圖片換圖。圖片檔可以直接拖入頁面。"),
+            ["w_k_heading"] = Lang.T("標題"),
+            ["w_k_text"] = Lang.T("文字"),
+            ["w_k_button"] = Lang.T("按鈕"),
+            ["w_k_image"] = Lang.T("圖片"),
+            ["w_k_box"] = Lang.T("方塊"),
+            ["w_k_divider"] = Lang.T("分隔線"),
+            ["w_k_video"] = Lang.T("影片"),
+            ["w_def_heading"] = Lang.T("大標題"),
+            ["w_def_text"] = Lang.T("喺度寫內容。雙擊就可以直接改字。"),
+            ["w_def_button"] = Lang.T("了解更多"),
+            ["w_section"] = Lang.T("區塊"),
+            ["w_addsec"] = Lang.T("加入區塊"),
+            ["w_t_blank"] = Lang.T("空白區塊"),
+            ["w_t_hero"] = Lang.T("頂部大標題"),
+            ["w_t_features"] = Lang.T("三欄特色"),
+            ["w_t_split"] = Lang.T("圖片 + 文字"),
+            ["w_t_footer"] = Lang.T("頁尾"),
+            ["w_s_herotitle"] = Lang.T("歡迎嚟到我嘅網站"),
+            ["w_s_herotext"] = Lang.T("用一兩句話介紹你做緊乜，同埋點解大家要留意。"),
+            ["w_s_herobtn"] = Lang.T("立即開始"),
+            ["w_s_feattitle"] = Lang.T("點解揀我哋"),
+            ["w_s_feat"] = Lang.T("特色"),
+            ["w_s_feattext"] = Lang.T("簡單講吓呢個特色有咩好處。"),
+            ["w_s_splittitle"] = Lang.T("關於我哋"),
+            ["w_s_splittext"] = Lang.T("喺度介紹你嘅故事、服務或者產品。圖片可以雙擊更換。"),
+            ["w_s_more"] = Lang.T("了解更多"),
+            ["w_s_company"] = Lang.T("我的公司"),
+            ["w_s_contact"] = Lang.T("聯絡：hello@example.com"),
+            ["w_emptysec"] = Lang.T("將元件拖入嚟"),
+            ["w_secheight_tip"] = Lang.T("拖曳改區塊高度"),
+            ["w_desktop"] = Lang.T("電腦"),
+            ["w_mobile"] = Lang.T("手機"),
+            ["w_grid"] = Lang.T("格線"),
+            ["w_preview"] = Lang.T("預覽"),
+            ["w_cols"] = Lang.T("{0} 欄"),
+            ["w_pagesel"] = Lang.T("成頁"),
+            ["w_h_desktop"] = Lang.T("拖曳移動、拉邊角改大細（自動對齊格線）；拖去第二個區塊就搬過去。方向鍵微調，Delete 刪除，Ctrl+D 複製。"),
+            ["w_h_mobile"] = Lang.T("手機版：元件自動由上至下排。拖上拖落改次序；喺右邊屬性可以喺手機隱藏或者改高度。"),
+            ["w_page"] = Lang.T("頁面"),
+            ["w_pagetitle"] = Lang.T("網頁標題"),
+            ["w_bg"] = Lang.T("背景色"),
+            ["w_font"] = Lang.T("字型"),
+            ["w_f_system"] = Lang.T("標準"),
+            ["w_f_serif"] = Lang.T("有襯線"),
+            ["w_f_rounded"] = Lang.T("圓體"),
+            ["w_f_mono"] = Lang.T("等寬"),
+            ["w_maxwidth"] = Lang.T("內容最闊（px）"),
+            ["w_pagehelp"] = Lang.T("撳頁面上嘅區塊或者元件就可以改佢嘅屬性。"),
+            ["w_secname"] = Lang.T("名稱"),
+            ["w_secheight"] = Lang.T("高度（px）"),
+            ["w_bgimg"] = Lang.T("背景圖片…"),
+            ["w_changebg"] = Lang.T("換背景圖片…"),
+            ["w_removebg"] = Lang.T("移除背景圖片"),
+            ["w_up"] = Lang.T("上移"),
+            ["w_down"] = Lang.T("下移"),
+            ["w_duplicate"] = Lang.T("複製一個"),
+            ["w_delete"] = Lang.T("刪除"),
+            ["w_front"] = Lang.T("移去上面"),
+            ["w_back"] = Lang.T("移去下面"),
+            ["w_lastsec"] = Lang.T("最少要有一個區塊"),
+            ["w_position"] = Lang.T("位置"),
+            ["w_col"] = Lang.T("由第幾欄開始"),
+            ["w_span"] = Lang.T("闊幾多欄"),
+            ["w_heightpx"] = Lang.T("高度（px）"),
+            ["w_text"] = Lang.T("文字"),
+            ["w_level"] = Lang.T("標題級別"),
+            ["w_fontsize"] = Lang.T("字體大細"),
+            ["w_weight"] = Lang.T("字體粗幼"),
+            ["w_w_light"] = Lang.T("幼身"),
+            ["w_w_normal"] = Lang.T("正常"),
+            ["w_w_semi"] = Lang.T("半粗"),
+            ["w_w_bold"] = Lang.T("粗體"),
+            ["w_w_black"] = Lang.T("特粗"),
+            ["w_textcolor"] = Lang.T("文字顏色"),
+            ["w_align"] = Lang.T("對齊"),
+            ["w_a_left"] = Lang.T("靠左"),
+            ["w_a_center"] = Lang.T("置中"),
+            ["w_a_right"] = Lang.T("靠右"),
+            ["w_lineh"] = Lang.T("行距"),
+            ["w_link"] = Lang.T("連結"),
+            ["w_radius"] = Lang.T("圓角半徑"),
+            ["w_pickimg"] = Lang.T("揀圖片…"),
+            ["w_changeimg"] = Lang.T("換圖片…"),
+            ["w_fit"] = Lang.T("顯示方式"),
+            ["w_fit_cover"] = Lang.T("填滿（會裁走少少）"),
+            ["w_fit_contain"] = Lang.T("完整顯示"),
+            ["w_alt"] = Lang.T("圖片說明"),
+            ["w_border"] = Lang.T("邊框粗幼"),
+            ["w_bordercolor"] = Lang.T("邊框顏色"),
+            ["w_shadow"] = Lang.T("陰影"),
+            ["w_color"] = Lang.T("顏色"),
+            ["w_thick"] = Lang.T("粗幼（px）"),
+            ["w_videourl"] = Lang.T("YouTube / Vimeo 網址"),
+            ["w_videohelp"] = Lang.T("編輯緊時只顯示佔位，匯出嘅網站會播放影片。"),
+            ["w_opacity"] = Lang.T("不透明度（%）"),
+            ["w_onmobile"] = Lang.T("手機版"),
+            ["w_hidemobile"] = Lang.T("喺手機隱藏"),
+            ["w_auto"] = Lang.T("（自動）"),
+            ["w_mheight"] = Lang.T("手機高度（px，0 = 自動）"),
+            ["w_mobilehelp"] = Lang.T("包住其他元件嘅底色方塊（例如卡片背景）喺手機預設隱藏。手機次序喺「手機」檢視拖上拖落改。"),
+            ["w_resize"] = Lang.T("改大細"),
+            ["w_mobileorder"] = Lang.T("改手機次序"),
+            ["w_edittext"] = Lang.T("改文字"),
+            ["w_copied"] = Lang.T("已複製"),
             // ---- 向量繪圖 ----
             ["k_vector_d2"] = Lang.T("路徑、形狀、文字同鋼筆工具：畫標誌、圖示同插圖，放幾大都清晰。開同存 SVG，匯出 PDF 同 PNG。"),
             ["vc_newdoc"] = Lang.T("新增向量文件"),
@@ -436,13 +560,16 @@ internal static class DesignLib
 
     /// <summary>開檔對話框嘅檔案類型。</summary>
     public static string OpenFilter =>
-        Lang.T("支援嘅檔案") + " (*.rdesign;*.svg;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif)|*.rdesign;*.svg;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif|" +
-        Lang.T("設計工具專案") + " (*.rdesign)|*.rdesign|SVG (*.svg)|*.svg|" + Lang.T("圖片") + " (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif";
+        Lang.T("支援嘅檔案") + " (*.rdesign;*.rweb;*.svg;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif)|*.rdesign;*.rweb;*.svg;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif|" +
+        Lang.T("設計工具專案") + " (*.rdesign)|*.rdesign|" + Lang.T("網頁專案") + " (*.rweb)|*.rweb|SVG (*.svg)|*.svg|" + Lang.T("圖片") + " (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif";
 
     /// <summary>儲存對話框：每種格式一行（次序同 SaveExts 一樣），FilterIndex 由 1 開始。</summary>
-    public static string SaveFilter(bool vector) => vector
-        ? Lang.T("設計工具專案") + " (*.rdesign)|*.rdesign|SVG (*.svg)|*.svg|PDF (*.pdf)|*.pdf|PNG (*.png)|*.png"
-        : Lang.T("設計工具專案（保留圖層）") + " (*.rdesign)|*.rdesign|PNG (*.png)|*.png|JPG (*.jpg)|*.jpg|WebP (*.webp)|*.webp";
+    public static string SaveFilter(string kind) => kind switch
+    {
+        "vector" => Lang.T("設計工具專案") + " (*.rdesign)|*.rdesign|SVG (*.svg)|*.svg|PDF (*.pdf)|*.pdf|PNG (*.png)|*.png",
+        "web" => Lang.T("網頁專案") + " (*.rweb)|*.rweb|" + Lang.T("React + TypeScript 專案（zip）") + " (*.zip)|*.zip",
+        _ => Lang.T("設計工具專案（保留圖層）") + " (*.rdesign)|*.rdesign|PNG (*.png)|*.png|JPG (*.jpg)|*.jpg|WebP (*.webp)|*.webp",
+    };
 }
 
 /// <summary>設計工具嘅 WebView2（WebView2 類型只可以喺呢個 class 出現）。</summary>
@@ -462,7 +589,7 @@ internal sealed class DesignWeb
     /// <summary>開咗檔案（俾獨立視窗改標題）。</summary>
     public Action<string>? Opened;
 
-    public static async Task<DesignWeb> CreateAsync(Control host, string? openPath = null)
+    public static async Task<DesignWeb> CreateAsync(Control host, string? openPath = null, string? start = null)
     {
         string data = Path.Combine(AppPaths.Data, "webview", "design");
         Directory.CreateDirectory(data);
@@ -557,8 +684,9 @@ internal sealed class DesignWeb
             }
             catch (Exception ex) { AppPaths.LogError("設計工具訊息", ex); }
         };
-        wv.ProcessFailed += (_, _) => { try { host.BeginInvoke(() => wv.Navigate(origin + "index.html")); } catch { } };
-        wv.Navigate(origin + "index.html");
+        string page = origin + "index.html" + (start != null ? "#" + start : "");
+        wv.ProcessFailed += (_, _) => { try { host.BeginInvoke(() => wv.Navigate(page)); } catch { } };
+        wv.Navigate(page);
         return w;
     }
 
@@ -607,7 +735,7 @@ internal sealed class DesignWeb
                 DesignWindow.Open(null);
                 break;
             case "save-ask":
-                SaveAsk((bool?)m["as"] ?? false, (bool?)m["export"] ?? false, (string?)m["prefer"] ?? "png", (string?)m["name"] ?? "image.png", (string?)m["kind"] == "vector");
+                SaveAsk((bool?)m["as"] ?? false, (bool?)m["export"] ?? false, (string?)m["prefer"] ?? "png", (string?)m["name"] ?? "image.png", (string?)m["kind"] ?? "photo");
                 break;
             case "save-begin":
                 _save = new MemoryStream();
@@ -625,9 +753,9 @@ internal sealed class DesignWeb
     /// 決定寫去邊：儲存（唔係另存）而又有路徑、格式又啱 = 原位覆寫；否則彈對話框（揀位置同格式）。
     /// 回覆 save-target{ext, name}，頁面跟住按呢個格式編碼交返嚟；取消就回覆冇 ext。
     /// </summary>
-    private void SaveAsk(bool saveAs, bool export, string prefer, string name, bool vector)
+    private void SaveAsk(bool saveAs, bool export, string prefer, string name, string kind)
     {
-        var exts = DesignLib.SaveExts(vector);
+        var exts = DesignLib.SaveExts(kind);
         prefer = prefer.ToLowerInvariant() == "jpeg" ? "jpg" : prefer.ToLowerInvariant();
         if (Array.IndexOf(exts, prefer) < 0) prefer = exts[1];
         string? target = null;
@@ -642,9 +770,9 @@ internal sealed class DesignWeb
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             using var d = new SaveFileDialog
             {
-                Filter = DesignLib.SaveFilter(vector), FilterIndex = Array.IndexOf(exts, prefer) + 1,
+                Filter = DesignLib.SaveFilter(kind), FilterIndex = Array.IndexOf(exts, prefer) + 1,
                 FileName = Path.ChangeExtension(name, prefer), DefaultExt = prefer, AddExtension = true, OverwritePrompt = true,
-                InitialDirectory = Directory.Exists(_lastDir) ? _lastDir : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
+                InitialDirectory = Directory.Exists(_lastDir) ? _lastDir : Environment.GetFolderPath(kind == "web" ? Environment.SpecialFolder.MyDocuments : Environment.SpecialFolder.MyPictures)
             };
             if (d.ShowDialog(_host.FindForm()) != DialogResult.OK) { Post(new JsonObject { ["t"] = "save-target" }); Post(new JsonObject { ["t"] = "saved", ["ok"] = false }); return; }
             target = d.FileName;
@@ -782,6 +910,7 @@ internal sealed class DesignPage : Panel
     private object? _web;   // DesignWeb
     private bool _started;
     private string? _open;
+    private readonly string? _start;   // "web" = 網頁工具（首頁只顯示網頁）
     /// <summary>開咗檔案（檔名）。</summary>
     public event Action<string>? Opened;
 
@@ -793,9 +922,18 @@ internal sealed class DesignPage : Panel
         return p;
     }
 
-    public DesignPage(string? openPath)
+    /// <summary>工具庫「網頁工具」：同一個編輯器，首頁直接係網頁。</summary>
+    public static Control BuildWeb()
+    {
+        var p = new DesignPage(null, "web");
+        p.Opened += n => { try { MainForm.Instance?.SetDocEditing(n.Length > 0); } catch { } };
+        return p;
+    }
+
+    public DesignPage(string? openPath, string? start = null)
     {
         _open = openPath;
+        _start = start;
         BackColor = Ui.Bg;
         Dock = DockStyle.Fill;
         Controls.Add(_host);
@@ -826,7 +964,7 @@ internal sealed class DesignPage : Panel
     [MethodImpl(MethodImplOptions.NoInlining)]
     private async Task<object> CreateWeb()
     {
-        var w = await DesignWeb.CreateAsync(_host, _open);
+        var w = await DesignWeb.CreateAsync(_host, _open, _start);
         _open = null;
         w.Opened = n => Opened?.Invoke(n);
         return w;

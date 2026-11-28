@@ -322,6 +322,39 @@ internal static class Notifier
     }
 
     /// <summary>發去 Discord；回傳出錯訊息（成功 = null）。</summary>
+    /// <summary>
+    /// Discord 卡片（embed）：標題、內文同幾個欄位分開顯示，比一大段字易睇。
+    /// fields = (欄位名, 內容, 同一行並排)；內容空嘅欄位唔顯示。
+    /// </summary>
+    public static async Task<string?> SendDiscordEmbedAsync(string title, string description, IEnumerable<(string Name, string Value, bool Inline)> fields, int color = 0x5865F2, string? url = null)
+    {
+        url ??= DiscordUrl;
+        if (!ValidUrl(url)) return Lang.T("Discord webhook 網址唔啱");
+        static string Cut(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
+        try
+        {
+            var embed = new Dictionary<string, object>
+            {
+                ["title"] = Cut(title, 250),
+                ["color"] = color,
+                ["timestamp"] = DateTime.UtcNow.ToString("o"),
+                ["fields"] = fields.Where(f => f.Value.Trim().Length > 0)
+                                   .Select(f => new Dictionary<string, object> { ["name"] = Cut(f.Name, 250), ["value"] = Cut(f.Value.Trim(), 1000), ["inline"] = f.Inline }).ToList(),
+            };
+            if (description.Trim().Length > 0) embed["description"] = Cut(description.Trim(), 3500);
+            var json = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object> { ["username"] = Program.AppName, ["embeds"] = new[] { embed } });
+            using var body = new StringContent(json, Encoding.UTF8, "application/json");
+            using var resp = await Http.PostAsync(url, body);
+            if (resp.IsSuccessStatusCode) return null;
+            return $"HTTP {(int)resp.StatusCode}";
+        }
+        catch (Exception ex)
+        {
+            AppPaths.LogError("Discord 通知", ex);
+            return ex.Message;
+        }
+    }
+
     public static async Task<string?> SendDiscordAsync(string title, string message, string? url = null)
     {
         url ??= DiscordUrl;

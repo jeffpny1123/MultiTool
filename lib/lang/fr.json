@@ -3515,5 +3515,11 @@
 "附上原文": "Inclure le message d’origine",
 "剔咗就會將原本嗰封信嘅內容加喺你寫嘅嘢下面": "Si coché, l’e-mail d’origine est ajouté sous votre texte",
 "寫內容…（圖片可以直接 Ctrl+V 貼上或者拖入嚟）": "Rédigez votre message… (collez des images avec Ctrl+V ou glissez-les)",
-"[圖片]": "[image]"
+"[圖片]": "[image]",
+"帳戶": "Compte",
+"原因": "Raison",
+"{0} 喺系統匣繼續運行，腳本同快捷鍵照用得。右鍵圖示可以結束。": "{0} continue de s'exécuter dans la zone de notification ; les scripts et raccourcis fonctionnent toujours. Faites un clic droit sur l'icône pour quitter.",
+"一直喺系統匣（右下角）顯示圖示": "Toujours afficher l'icône dans la zone de notification (en bas à droite)",
+"最少化時收入系統匣": "Réduire dans la zone de notification",
+"閂咗程式期間收到嘅信，下次開程式會補睇（每個帳戶最多最新 20 封、最近 3 日）；已讀嘅信都會睇。每封新郵件會用一次你揀咗嘅 AI（郵件內容會交俾嗰個 AI 判斷）。": "Les e-mails reçus pendant que l'application est fermée sont vérifiés à la prochaine ouverture (jusqu'aux 20 plus récents par compte, des 3 derniers jours), y compris ceux déjà lus. Chaque nouvel e-mail utilise une fois l'IA choisie (son contenu lui est envoyé pour décider)."
 }

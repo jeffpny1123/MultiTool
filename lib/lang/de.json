@@ -3515,5 +3515,11 @@
 "附上原文": "Ursprüngliche Nachricht anhängen",
 "剔咗就會將原本嗰封信嘅內容加喺你寫嘅嘢下面": "Wenn aktiviert, wird die ursprüngliche E-Mail unter deinem Text angefügt",
 "寫內容…（圖片可以直接 Ctrl+V 貼上或者拖入嚟）": "Nachricht schreiben… (Bilder mit Strg+V einfügen oder hineinziehen)",
-"[圖片]": "[Bild]"
+"[圖片]": "[Bild]",
+"帳戶": "Konto",
+"原因": "Grund",
+"{0} 喺系統匣繼續運行，腳本同快捷鍵照用得。右鍵圖示可以結束。": "{0} läuft im Infobereich weiter; Skripte und Tastenkürzel funktionieren weiterhin. Zum Beenden mit der rechten Maustaste auf das Symbol klicken.",
+"一直喺系統匣（右下角）顯示圖示": "Symbol immer im Infobereich (unten rechts) anzeigen",
+"最少化時收入系統匣": "In den Infobereich minimieren",
+"閂咗程式期間收到嘅信，下次開程式會補睇（每個帳戶最多最新 20 封、最近 3 日）；已讀嘅信都會睇。每封新郵件會用一次你揀咗嘅 AI（郵件內容會交俾嗰個 AI 判斷）。": "E-Mails, die eingehen, während die App geschlossen ist, werden beim nächsten Start geprüft (bis zu den 20 neuesten pro Konto aus den letzten 3 Tagen), auch bereits gelesene. Jede neue E-Mail nutzt die gewählte KI einmal (ihr Inhalt wird zur Beurteilung an diese KI gesendet)."
 }

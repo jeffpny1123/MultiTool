@@ -248,6 +248,8 @@ internal sealed class MainForm : Form
             // NAS 管理：有紀錄就開程式時預先載入頁面（頁面會自動連線）
             if (Extensions.IsInstalled(Extensions.Nas) && Tools.NasStore.Load().Count > 0)
                 BeginInvoke(() => EnsurePage(_pageKeys.FindIndex(k => k.Key == "nas")));
+            // 電子郵件：有帳戶就開程式即刻開始檢查新郵件（新郵件通知同 AI 監聽唔使等打開郵件頁）
+            if (Extensions.IsInstalled(Extensions.Mail) && Mail.MailStore.All.Count > 0) Mail.MailWatch.Start();
         };
         ResizeEnd += (_, _) =>
         {
@@ -398,6 +400,7 @@ internal sealed class MainForm : Form
         AddPage(Lang.T("文書工具"), Tools.OfficePage.Build, "office", Extensions.Office);
         AddPage(Lang.T("繪圖"), Tools.OfficePage.BuildCad, "cad", Extensions.Cad);
         AddPage(Lang.T("設計工具"), Tools.DesignPage.Build, "design", Extensions.Design);
+        AddPage(Lang.T("網頁工具"), Tools.DesignPage.BuildWeb, "webtool", Extensions.Web);
         // 加咗去工具欄嘅插件
         foreach (var id in Plugins.PluginStore.Pinned.ToList()) AddPluginPage(id);
         AddPage(Lang.T("AI 助手"), Ai.AiPage.Build, "ai");
@@ -442,7 +445,16 @@ internal sealed class MainForm : Form
         menu.Items.Add(Lang.T("開啟"), null, (_, _) => RestoreFromTray());
         menu.Items.Add(Lang.T("結束"), null, (_, _) => ExitApp());
         _tray = new NotifyIcon { Icon = Icon, Text = Program.AppName, ContextMenuStrip = menu, Visible = false };
-        _tray.DoubleClick += (_, _) => RestoreFromTray();
+        // 左鍵撳一下：視窗收埋咗就打開，開住就搬去最前
+        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) RestoreFromTray(); };
+    }
+
+    /// <summary>按設定顯示 / 收起系統匣圖示（視窗收埋咗嘅時候一定顯示，唔係就搵唔返）。</summary>
+    private void SyncTray()
+    {
+        bool want = AppSettings.TrayIcon || !Visible || (AppSettings.MinToTray && WindowState == FormWindowState.Minimized);
+        if (want) { EnsureTray(); _tray!.Visible = true; }
+        else if (_tray != null) _tray.Visible = false;
     }
 
     private void HideToTray(bool tip)
@@ -450,7 +462,7 @@ internal sealed class MainForm : Form
         EnsureTray();
         _tray!.Visible = true;
         Hide();
-        if (tip) try { _tray.ShowBalloonTip(3000, Program.AppName, Lang.T("MultiTool 喺系統匣繼續運行，腳本同快捷鍵照用得。右鍵圖示可以結束。"), ToolTipIcon.Info); } catch { }
+        if (tip) try { _tray.ShowBalloonTip(3000, Program.AppName, Lang.F("{0} 喺系統匣繼續運行，腳本同快捷鍵照用得。右鍵圖示可以結束。", Program.AppName), ToolTipIcon.Info); } catch { }
     }
 
     private static string WindowFile => Path.Combine(AppPaths.Data, "window.txt");
@@ -561,9 +573,19 @@ internal sealed class MainForm : Form
     {
         _docHidden = false;
         Show();
-        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        if (WindowState == FormWindowState.Minimized) WindowState = _restoreState;
         Activate();
-        if (_tray != null) _tray.Visible = false;
+        SyncTray();
+    }
+
+    // 最少化之前係咪最大化（由系統匣打開時還原返）
+    private FormWindowState _restoreState = FormWindowState.Normal;
+    private bool _minTipShown;
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (WindowState != FormWindowState.Minimized) _restoreState = WindowState;
     }
 
     private void ExitApp()
@@ -610,6 +632,7 @@ internal sealed class MainForm : Form
         // 開機自動啟動：有開「系統匣」就直接收埋，冇就最少化
         if (_startup)
         {
+            _minTipShown = true;   // 開機自動啟動唔使彈提示
             if (AppSettings.Tray) HideToTray(tip: false);
             else WindowState = FormWindowState.Minimized;
         }
@@ -619,6 +642,8 @@ internal sealed class MainForm : Form
             HideToTray(tip: false);
             _docHidden = true;
         }
+        // 系統匣圖示：設定咗「一直顯示」就開程式即刻出現
+        SyncTray();
         // 開程式自動檢查更新（冇網 / 冇新版就唔出聲）
         _ = Updater.CheckAsync(this, silent: true);
         // Steam 版：裝返訂閱咗嘅工作坊作品
@@ -669,6 +694,9 @@ internal sealed class MainForm : Form
             return;
         }
         base.WndProc(ref m);
+        // 最少化（WM_SIZE + SIZE_MINIMIZED）：設定咗「最少化時收入系統匣」就收埋，只留右下角圖示
+        if (m.Msg == 0x0005 && m.WParam == 1 && AppSettings.MinToTray && !_exiting && IsHandleCreated)
+            BeginInvoke(() => { if (Visible && WindowState == FormWindowState.Minimized) { HideToTray(tip: !_minTipShown && !_trayTipShown); _minTipShown = true; } });
     }
 
 
@@ -1090,6 +1118,17 @@ internal sealed class MainForm : Form
             AppSettings.Save();
         });
         _trayBox = v => { if (!tray.IsDisposed) tray.Checked = v; };
+        Box(Lang.T("一直喺系統匣（右下角）顯示圖示"), AppSettings.TrayIcon, v =>
+        {
+            AppSettings.TrayIcon = v;
+            AppSettings.Save();
+            SyncTray();
+        });
+        Box(Lang.T("最少化時收入系統匣"), AppSettings.MinToTray, v =>
+        {
+            AppSettings.MinToTray = v;
+            AppSettings.Save();
+        });
         set.SetContent(flow);
         stack.AddRow(set);
 
@@ -1221,6 +1260,10 @@ internal static class AppSettings
     private static string File_ => Path.Combine(AppPaths.Data, "settings.txt");
     public static bool Tray;
     public static bool AskedClose;
+    /// <summary>程式開住時一直喺系統匣（右下角）顯示圖示；預設開。</summary>
+    public static bool TrayIcon = true;
+    /// <summary>撳「最少化」時收埋入系統匣（工作列唔顯示）；預設關。</summary>
+    public static bool MinToTray;
 
     static AppSettings()
     {
@@ -1231,6 +1274,8 @@ internal static class AppSettings
             {
                 if (line == "tray=1") Tray = true;
                 if (line == "asked=1") AskedClose = true;
+                if (line == "trayicon=0") TrayIcon = false;
+                if (line == "mintray=1") MinToTray = true;
             }
         }
         catch { }
@@ -1241,7 +1286,11 @@ internal static class AppSettings
         try
         {
             Directory.CreateDirectory(AppPaths.Data);
-            File.WriteAllLines(File_, new[] { "tray=" + (Tray ? "1" : "0"), "asked=" + (AskedClose ? "1" : "0") });
+            // 同一個檔仲有其他設定（例如介面語言 lang=）：保留返，淨係改自己嗰幾行
+            string[] mine = { "tray=", "asked=", "trayicon=", "mintray=" };
+            var keep = File.Exists(File_) ? File.ReadAllLines(File_).Where(l => !mine.Any(l.StartsWith)).ToList() : new System.Collections.Generic.List<string>();
+            keep.AddRange(new[] { "tray=" + (Tray ? "1" : "0"), "asked=" + (AskedClose ? "1" : "0"), "trayicon=" + (TrayIcon ? "1" : "0"), "mintray=" + (MinToTray ? "1" : "0") });
+            File.WriteAllLines(File_, keep);
         }
         catch { }
     }
