@@ -3759,5 +3759,11 @@
 "喺「{0}」填「{1}」": "saisir « {1} » dans {0}",
 "喺「{0}」撳「{1}」": "cliquer sur « {1} » dans {0}",
 "打開「{0}」": "ouvrir {0}",
-"取消釘選": "Désépingler"
+"取消釘選": "Désépingler",
+"下次執行": "Prochaine exécution",
+"修改排程": "Modifier la planification",
+"新增排程": "Nouvelle planification",
+"暫停": "Suspendre",
+"未有排程。撳右上角「＋ 新增排程」加一個。": "Aucune planification. Cliquez sur « + Nouvelle planification » en haut à droite.",
+"返回排程": "Retour aux planifications"
 }

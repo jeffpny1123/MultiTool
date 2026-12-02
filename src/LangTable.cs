@@ -4212,5 +4212,11 @@ public static partial class Lang
         ["喺「{0}」撳「{1}」"] = new[] { "在「{0}」按「{1}」", "在“{0}”按“{1}”", "click \"{1}\" in {0}" },
         ["打開「{0}」"] = new[] { "開啟「{0}」", "打开“{0}”", "open {0}" },
         ["取消釘選"] = new[] { "取消釘選", "取消钉选", "Unpin" },
+        ["下次執行"] = new[] { "下次執行", "下次运行", "Next run" },
+        ["修改排程"] = new[] { "修改排程", "修改调度", "Edit schedule" },
+        ["新增排程"] = new[] { "新增排程", "添加调度", "New schedule" },
+        ["暫停"] = new[] { "暫停", "暂停", "Pause" },
+        ["未有排程。撳右上角「＋ 新增排程」加一個。"] = new[] { "尚未有排程。按右上角「＋ 新增排程」新增。", "尚未有调度。按右上角“＋ 添加调度”添加。", "No schedules yet. Click \"+ New schedule\" at the top right to add one." },
+        ["返回排程"] = new[] { "返回排程", "返回调度", "Back to schedules" },
     };
 }

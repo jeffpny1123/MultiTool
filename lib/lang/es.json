@@ -3759,5 +3759,11 @@
 "喺「{0}」填「{1}」": "escribir «{1}» en {0}",
 "喺「{0}」撳「{1}」": "pulsar «{1}» en {0}",
 "打開「{0}」": "abrir {0}",
-"取消釘選": "Desfijar"
+"取消釘選": "Desfijar",
+"下次執行": "Próxima ejecución",
+"修改排程": "Editar programación",
+"新增排程": "Nueva programación",
+"暫停": "Pausar",
+"未有排程。撳右上角「＋ 新增排程」加一個。": "Aún no hay programaciones. Pulsa «+ Nueva programación» arriba a la derecha.",
+"返回排程": "Volver a programaciones"
 }

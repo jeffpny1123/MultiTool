@@ -3759,5 +3759,11 @@
 "喺「{0}」填「{1}」": "„{1}“ in {0} eintragen",
 "喺「{0}」撳「{1}」": "in {0} auf „{1}“ klicken",
 "打開「{0}」": "{0} öffnen",
-"取消釘選": "Lösen"
+"取消釘選": "Lösen",
+"下次執行": "Nächste Ausführung",
+"修改排程": "Zeitplan bearbeiten",
+"新增排程": "Neuer Zeitplan",
+"暫停": "Pausieren",
+"未有排程。撳右上角「＋ 新增排程」加一個。": "Noch keine Zeitpläne. Klicke oben rechts auf „+ Neuer Zeitplan“.",
+"返回排程": "Zurück zu Zeitplänen"
 }

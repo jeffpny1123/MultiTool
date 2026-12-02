@@ -1038,13 +1038,6 @@ internal sealed class AiPage : Panel
         finally { _schedRunning.Remove(t.Id); }
     }
 
-    /// <summary>側欄「排程」：打開排程視窗。</summary>
-    internal void OpenSchedules()
-    {
-        using var d = new ScheduleDialog(RunScheduledAsync);
-        d.ShowDialog(FindForm());
-    }
-
     private void UpdatePermPill()
     {
         if (_permPill == null) return;

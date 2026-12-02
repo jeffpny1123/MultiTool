@@ -455,7 +455,7 @@ internal sealed class MainForm : Form
         _topNav.Controls.Add(_newLink);
         // 「新對話」下面：排程
         _schedLink = new SideLink(Lang.T("排程"), "\uE121", "⏰") { Plain = true };
-        _schedLink.Click += (_, _) => { ShowKey("ai"); Ai.AiPage.Instance?.OpenSchedules(); };
+        _schedLink.Click += (_, _) => ShowKey("schedules");   // 排程頁喺右邊顯示
         _navTip.SetToolTip(_schedLink, Lang.T("排程"));
         _topNav.Controls.Add(_schedLink);
         // 「排程」下面：工具庫
@@ -533,6 +533,7 @@ internal sealed class MainForm : Form
         // 加咗去工具欄嘅插件
         foreach (var id in Plugins.PluginStore.Pinned.ToList()) AddPluginPage(id);
         AddPage(Lang.T("新對話"), Ai.AiPage.Build, "ai");
+        AddPage(Lang.T("排程"), () => new Ai.SchedulePage(), "schedules");
         AddPage(Lang.T("工具庫"), () => new ExtensionsPage(), "extensions");
         _moreNav = _pages[^1].Nav;
         _navHost.Controls.Remove(_moreNav);
@@ -996,7 +997,7 @@ internal sealed class MainForm : Form
     // 首頁唔喺側欄顯示（撳左上角程式名返首頁）；工具庫、設定固定喺最底（唔可以拖 / 改次序）
     private static readonly string[] FixedTopKeys = { };
     private static readonly string[] FixedBottomKeys = { "extensions", "settings" };
-    private static readonly string[] HiddenNavKeys = { "ai", "home" };   // 首頁唔顯示；「新對話」放喺側欄最上面
+    private static readonly string[] HiddenNavKeys = { "ai", "home", "schedules" };   // 首頁唔顯示；「新對話」放喺側欄最上面
     private bool IsFixed(int i) => HiddenNavKeys.Contains(_pageKeys[i].Key) || FixedTopKeys.Contains(_pageKeys[i].Key) || FixedBottomKeys.Contains(_pageKeys[i].Key);
     private int FixedTop => FixedTopKeys.Count(k => _pageKeys.Any(p => p.Key == k));
 

@@ -3759,5 +3759,11 @@
 "喺「{0}」填「{1}」": "preencher \"{1}\" em {0}",
 "喺「{0}」撳「{1}」": "clicar em \"{1}\" em {0}",
 "打開「{0}」": "abrir {0}",
-"取消釘選": "Desafixar"
+"取消釘選": "Desafixar",
+"下次執行": "Próxima execução",
+"修改排程": "Editar agendamento",
+"新增排程": "Novo agendamento",
+"暫停": "Pausar",
+"未有排程。撳右上角「＋ 新增排程」加一個。": "Ainda não há agendamentos. Clique em \"+ Novo agendamento\" no canto superior direito.",
+"返回排程": "Voltar aos agendamentos"
 }
