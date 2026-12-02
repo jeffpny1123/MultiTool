@@ -656,7 +656,16 @@ internal static class ScriptJson
 /// <summary>每個腳本嘅 AI 對話（轉頁 / 重開編輯器都仲喺度，程式閂咗就冇）。</summary>
 internal sealed class AssistState
 {
-    public readonly List<(string Role, string Text)> Msgs = new();
+    /// <summary>對話；每加一句都同步去 AI 助手嘅對話紀錄（側欄按工具分組）。</summary>
+    public readonly ChatMirror Msgs = new();
+
+    /// <summary>標明呢段對話屬於邊個工具、邊樣嘢（側欄分組同「前往」掣用）。</summary>
+    public AssistState Bind(string tool, string key, string title)
+    {
+        Msgs.Tool = tool; Msgs.Key = key; Msgs.Title = title;
+        Msgs.Provider = () => ProviderKey;
+        return this;
+    }
     public string? Session;
     public string? ProviderKey;
     public bool Open;
@@ -665,7 +674,12 @@ internal sealed class AssistState
     public List<ThreadBlock>? UndoThreads;
 
     private static readonly Dictionary<Script, AssistState> All = new();
-    public static AssistState Of(Script sc) => All.TryGetValue(sc, out var s) ? s : All[sc] = new AssistState();
+    public static AssistState Of(Script sc)
+    {
+        if (!All.TryGetValue(sc, out var s)) All[sc] = s = new AssistState();
+        _ = sc.Dir;   // 確保有資料夾名
+        return s.Bind(Extensions.Scripts, sc.Folder, sc.Name);
+    }
 }
 
 /// <summary>編輯腳本頁右下角嘅「雲」掣 + 展開嘅 AI 對話欄。</summary>
@@ -1101,5 +1115,41 @@ internal sealed class AssistPanel : Panel
         _log.SelectionFont = Ui.F(size);
         _log.AppendText(sep + text.Replace("\r\n", "\n").TrimEnd() + "\n");
         _log.ScrollToCaret();
+    }
+}
+
+/// <summary>工具助手嘅對話清單：Add 嘅時候同步寫入主對話紀錄（ToolChats）。</summary>
+internal sealed class ChatMirror : List<(string Role, string Text)>
+{
+    public string? Tool, Key, Title;
+    public Func<string?>? Provider;
+
+    public new void Add((string Role, string Text) m)
+    {
+        base.Add(m);
+        try { ToolChats.Record(this, m.Role, m.Text); } catch (Exception ex) { AppPaths.LogError("工具對話紀錄", ex); }
+    }
+}
+
+/// <summary>工具入面嘅 AI 對話（腳本助手、工作坊、遊戲伺服器）→ AI 助手對話紀錄，側欄用工具名分組。</summary>
+internal static class ToolChats
+{
+    public static string IdOf(string tool, string key) =>
+        "tool-" + tool + "-" + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(Encoding.UTF8.GetBytes(key)))[..12].ToLowerInvariant();
+
+    public static void Record(ChatMirror m, string role, string text)
+    {
+        if (m.Tool == null || m.Key == null || text.Trim().Length == 0) return;
+        string id = IdOf(m.Tool, m.Key);
+        var rec = ChatStore.Load(id) ?? new ChatRecord { Id = id, Provider = m.Provider?.Invoke() ?? "claude" };
+        rec.Title = m.Title is { Length: > 0 } t ? t : rec.Title;
+        rec.Tool = m.Tool;
+        rec.Link = "rabi-tool:" + m.Tool + "/" + Uri.EscapeDataString(m.Key);
+        if (m.Provider?.Invoke() is { Length: > 0 } pk) rec.Provider = pk;
+        rec.Messages.Add(new ChatMsg { Role = role == "system" ? "team" : role, Text = text });
+        rec.Updated = DateTime.Now;
+        ChatStore.Save(rec);
+        var page = AiPage.Instance;
+        if (page != null && page.IsHandleCreated) page.BeginInvoke(() => page.History.Upsert(rec));
     }
 }

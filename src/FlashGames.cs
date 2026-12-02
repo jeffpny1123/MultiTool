@@ -189,7 +189,7 @@ internal sealed class FlashWeb
         string data = Path.Combine(AppPaths.Data, "webview", "flash");
         Directory.CreateDirectory(data);
         // 自己一個瀏覽器資料夾：可以設定遊戲聲音唔使先撳一下
-        var env = await CoreWebView2Environment.CreateAsync(null, data, new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
+        var env = await CoreWebView2Environment.CreateAsync(null, data, MultiTool.Net.Vpn.WvOptions("--autoplay-policy=no-user-gesture-required"));
         var w = new FlashWeb { _ctl = await env.CreateCoreWebView2ControllerAsync(host.Handle) };
         w._ctl.DefaultBackgroundColor = Color.Black;
         w._ctl.Bounds = host.ClientRectangle;

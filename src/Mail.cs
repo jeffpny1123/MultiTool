@@ -326,7 +326,7 @@ internal sealed class ImapClient : IDisposable
     private async Task ConnectHostAsync(MailAccount a, string host, CancellationToken ct)
     {
         _tcp = new TcpClient();
-        await _tcp.ConnectAsync(host, a.ImapPort, ct);
+        await MultiTool.Net.Vpn.ConnectAsync(_tcp, host, a.ImapPort, ct);
         var ssl = new SslStream(_tcp.GetStream());
         await ssl.AuthenticateAsClientAsync(host);
         _s = ssl;
@@ -1240,7 +1240,7 @@ internal static class Smtp
     public static async Task SendAsync(MailAccount a, IEnumerable<string> rcpts, byte[] message, CancellationToken ct)
     {
         using var tcp = new TcpClient();
-        await tcp.ConnectAsync(a.SmtpHost, a.SmtpPort, ct);
+        await MultiTool.Net.Vpn.ConnectAsync(tcp, a.SmtpHost, a.SmtpPort, ct);
         Stream s = tcp.GetStream();
         if (a.SmtpPort == 465)
         {

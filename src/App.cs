@@ -25,12 +25,12 @@ internal static class Program
 #else
     public const bool IsSteam = false;
 #endif
-    public const string Version = "v0.2.9";
+    public const string Version = "v0.3.0";
     /// <summary>
     /// 內部版本編號：每次發佈都要加大（同顯示嘅版本號無關）。自動更新用佢判斷新舊，
     /// 咁顯示嘅版本號以後點改（例如轉做 0.x）都唔會影響更新。發佈時 publish_release.py 會寫入 Release 說明。
     /// </summary>
-    public const int Build = 257;
+    public const int Build = 258;
     /// <summary>開發者名：只用喺檔案內容資訊同發佈，介面唔顯示。</summary>
     public const string Author = "白兔糖v3v";
     /// <summary>介面顯示嘅聯絡電郵（設定頁「聯絡 Jeff」）。</summary>
@@ -49,7 +49,8 @@ internal static class Program
         Application.ThreadException += (_, e) =>
         {
             AppPaths.LogError("UI", e.Exception);
-            MessageBox.Show(Lang.T("出錯：") + e.Exception.Message + Lang.T("\n\n詳情已寫入 data\\error.log"), AppName,
+            string msg = e.Exception.Message is { Length: > 0 } m ? m : e.Exception.GetType().Name;
+            MessageBox.Show(Lang.T("出錯：") + msg + Lang.T("\n\n詳情已寫入 data\\error.log"), AppName,
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
@@ -75,6 +76,8 @@ internal static class Program
         // 第一次開：先揀語言（預設跟系統語言，唔支援就英文）
         if (!Lang.Chosen) LanguagePickDialog.Run();
         Updater.CleanupLeftover();
+        ToolData.ProcessPending();   // 移除工具時刪唔到嘅資料（當時用緊）：而家未開任何頁，先刪
+        MultiTool.Net.Vpn.Start();   // VPN：要喺任何連線 / 網頁之前開
         AutoStart.Migrate();
         bool startup = argv.Any(a => a == "--startup");
         // 由檔案總管開 PDF：主視窗最細化（或者收入系統匣），淨係彈 PDF 視窗
@@ -117,7 +120,42 @@ internal sealed class MainForm : Form
     private int _current = -1;
 
     // ---- 側欄摺疊：摺起淨係顯示圖示；喺文書工具開住文件時自動摺起 ----
-    private int SideWide => Ui.S(190);
+    private int SideWide => Ui.S(236);
+
+    // ---- 側欄（好似 Marketing Tools / Claude）：上面 AI 助手 + 首頁，中間對話紀錄，下面「所有工具」（可以摺埋）----
+    private static readonly string[] TopKeys = { "ai" };
+    private readonly Panel _topNav = new() { BackColor = Ui.Panel };
+    private readonly Panel _chatHost = new() { BackColor = Ui.Panel };
+    private SideGroupHeader? _toolsHdr;
+    private SideHeader? _sideHdr;
+    private Ai.IconBtn? _hdrNew;
+    private SideLink? _newLink, _schedLink, _libLink;
+    private readonly Panel _line1 = new() { BackColor = Ui.Border, Height = 1 }, _line2 = new() { BackColor = Ui.Border, Height = 1 };
+    private bool _toolsOpen = true;
+    private static string ToolsOpenFile => System.IO.Path.Combine(AppPaths.Data, "sidebar_tools.txt");
+    /// <summary>釘選咗嘅工具（側欄右鍵「釘選」）：「所有工具」摺埋都照顯示。</summary>
+    private static string PinnedFile => System.IO.Path.Combine(AppPaths.Data, "sidebar_pinned.txt");
+    private System.Collections.Generic.HashSet<string>? _pinnedKeys;
+    private System.Collections.Generic.HashSet<string> PinnedKeys
+    {
+        get
+        {
+            if (_pinnedKeys != null) return _pinnedKeys;
+            _pinnedKeys = new(StringComparer.OrdinalIgnoreCase);
+            try { if (File.Exists(PinnedFile)) foreach (var l in File.ReadAllLines(PinnedFile)) if (l.Trim().Length > 0) _pinnedKeys.Add(l.Trim()); } catch { }
+            return _pinnedKeys;
+        }
+    }
+    private bool IsPinnedNav(int i) => PinnedKeys.Contains(_pageKeys[i].Key);
+
+    private void TogglePin(int i)
+    {
+        string k = _pageKeys[i].Key;
+        if (!PinnedKeys.Remove(k)) PinnedKeys.Add(k);
+        try { Directory.CreateDirectory(AppPaths.Data); File.WriteAllLines(PinnedFile, PinnedKeys); } catch (Exception ex) { AppPaths.LogError("儲存釘選工具", ex); }
+        _pages[i].Nav.Pinned = PinnedKeys.Contains(k);
+        _placeSide?.Invoke();
+    }
     private int SideNarrow => Ui.S(60);
     private bool _userCollapsed;     // 用家自己揀（記喺 data\sidebar.txt）
     private bool _docEditing;        // 文書工具（主視窗嗰頁）開住文件
@@ -125,6 +163,10 @@ internal sealed class MainForm : Form
     private Label? _foldBtn;
     private readonly ToolTip _navTip = new();
     private Action? _placeSide;
+    /// <summary>左下角「工具庫」「設定」文字連結：跟住而家開緊邊頁轉色。</summary>
+    private Action? _bottomLinks;
+    /// <summary>工具庫嘅側欄項：唔喺「所有工具」入面（改用上面「排程」下面嘅「工具庫」掣）。</summary>
+    private NavItem? _moreNav;
     private static string SideFile => System.IO.Path.Combine(AppPaths.Data, "sidebar.txt");
     private bool Collapsed => _userCollapsed || (_docEditing && !_autoOff && _current >= 0 && _pageKeys[_current].Key == "office");
 
@@ -272,15 +314,15 @@ internal sealed class MainForm : Form
         ver.Location = new Point(Ui.S(22), Ui.S(34));
         _sidebar.Controls.Add(title);
         _sidebar.Controls.Add(ver);
-        // 撳左上角程式名 / 版本號 = 返首頁（側欄唔再有「首頁」一格）
+        // 撳左上角程式名 / 版本號 = 返主畫面（AI 助手）
         foreach (var c in new Control[] { title, ver })
         {
             c.Cursor = Cursors.Hand;
-            c.Click += (_, _) => ShowKey("home");
+            c.Click += (_, _) => ShowKey("ai");
         }
         title.MouseEnter += (_, _) => title.ForeColor = Ui.Accent;
         title.MouseLeave += (_, _) => title.ForeColor = Ui.Text;
-        new ToolTip().SetToolTip(title, Lang.T("首頁"));
+        new ToolTip().SetToolTip(title, Lang.T("AI 助手"));
         // 程式名同版本號：插件唔准改
         Plugins.ModEngine.Protect(title);
         Plugins.ModEngine.Protect(ver);
@@ -334,6 +376,23 @@ internal sealed class MainForm : Form
         theme.MouseEnter += (_, _) => theme.ForeColor = Ui.Text;
         theme.MouseLeave += (_, _) => theme.ForeColor = Ui.TextDim;
         _sidebar.Controls.Add(theme);
+        // 語言下面：工具庫、設定（同主題 / 語言一樣嘅文字連結）
+        Label BottomLink(string text, string key)
+        {
+            var l = new Label { Text = text, AutoSize = true, ForeColor = Ui.TextDim, Font = Ui.F(9f), Cursor = Cursors.Hand, BackColor = Ui.Panel, Tag = key };
+            l.Click += (_, _) => ShowKey(key);
+            l.MouseEnter += (_, _) => l.ForeColor = Ui.Text;
+            l.MouseLeave += (_, _) => _bottomLinks?.Invoke();
+            _sidebar.Controls.Add(l);
+            return l;
+        }
+        var setLink = BottomLink("⚙ " + Lang.T("設定"), "settings");
+        _bottomLinks = () =>
+        {
+            string cur = _current >= 0 && _current < _pageKeys.Count ? _pageKeys[_current].Key : "";
+            foreach (var l in new[] { setLink })
+                l.ForeColor = (string)l.Tag! == cur ? Ui.Accent : Ui.TextDim;
+        };
         // 摺疊掣（版本號右邊；摺起咗就喺頂中間）
         _foldBtn = new Label
         {
@@ -350,17 +409,87 @@ internal sealed class MainForm : Form
         void PlaceBy()
         {
             bool c = _sidebar.Width < SideWide;
-            title.Visible = ver.Visible = lang.Visible = theme.Visible = !c;
-            _foldBtn.Location = c ? new Point((_sidebar.Width - _foldBtn.Width) / 2, Ui.S(18)) : new Point(_sidebar.Width - _foldBtn.Width - Ui.S(10), Ui.S(30));
-            lang.Location = new Point(Ui.S(20), _sidebar.ClientSize.Height - lang.PreferredHeight - Ui.S(16));
+            title.Visible = ver.Visible = false;
+            lang.Visible = theme.Visible = setLink.Visible = !c;
+            if (_sideHdr != null) _sideHdr.Visible = !c;
+            if (_hdrNew != null) _hdrNew.Visible = !c;
+            _line1.Visible = _line2.Visible = !c;
+            if (_newLink != null) _newLink.Compact = c;
+            if (_schedLink != null) _schedLink.Compact = c;
+            if (_libLink != null) _libLink.Compact = c;
+            _chatHost.Visible = !c;
+            if (_toolsHdr != null) _toolsHdr.Visible = !c;
+            _foldBtn.Location = c ? new Point((_sidebar.Width - _foldBtn.Width) / 2, Ui.S(18)) : new Point(_sidebar.Width - _foldBtn.Width - Ui.S(8), Ui.S(18));
+            if (_sideHdr != null) _sideHdr.SetBounds(Ui.S(16), Ui.S(12), Math.Max(Ui.S(40), _sidebar.Width - Ui.S(100)), Ui.S(36));
+            if (_hdrNew != null) _hdrNew.Location = new Point(_foldBtn.Left - Ui.S(4) - _hdrNew.Width, Ui.S(13));
+            _line1.SetBounds(0, Ui.S(56), _sidebar.Width, 1);
+            setLink.Location = new Point(Ui.S(20), _sidebar.ClientSize.Height - setLink.PreferredHeight - Ui.S(16));
+            lang.Location = new Point(Ui.S(20), setLink.Top - lang.PreferredHeight - Ui.S(8));
             theme.Location = new Point(Ui.S(20), lang.Top - theme.PreferredHeight - Ui.S(8));
         }
         _sidebar.Controls.Add(_navHost);
+        _sidebar.Controls.Add(_topNav);
+        _sidebar.Controls.Add(_chatHost);
         _navHost.MouseWheel += (_, e) => ScrollNav(e.Delta);
+        try { _toolsOpen = !(System.IO.File.Exists(ToolsOpenFile) && System.IO.File.ReadAllText(ToolsOpenFile).Trim() == "0"); } catch { }
+        _toolsHdr = new SideGroupHeader(Lang.T("所有工具")) { Open = _toolsOpen };
+        _toolsHdr.Click += (_, _) =>
+        {
+            _toolsOpen = !_toolsOpen;
+            _toolsHdr.Open = _toolsOpen;
+            try { System.IO.File.WriteAllText(ToolsOpenFile, _toolsOpen ? "1" : "0"); } catch { }
+            _placeSide?.Invoke();
+        };
+        _sidebar.Controls.Add(_toolsHdr);
+        _sideHdr = new SideHeader(Program.AppName);
+        _sideHdr.Click += (_, _) => ShowKey("ai");
+        _sidebar.Controls.Add(_sideHdr);
+        _hdrNew = new Ai.IconBtn("\uE8BD", "＋", () => { ShowKey("ai"); Ai.AiPage.Instance?.StartNewChat(); }) { Size = new Size(Ui.S(30), Ui.S(30)) };
+        new ToolTip().SetToolTip(_hdrNew, Lang.T("新對話"));
+        // 標題右邊唔再放新對話圖示（用下面「新對話」掣）
+        _sidebar.Controls.Add(_line1);
+        _sidebar.Controls.Add(_line2);
+        _newLink = new SideLink(Lang.T("新對話"), "\uE8BD", "＋");
+        _newLink.Click += (_, _) => { ShowKey("ai"); Ai.AiPage.Instance?.StartNewChat(); };
+        _navTip.SetToolTip(_newLink, Lang.T("新對話"));
+        _topNav.Controls.Add(_newLink);
+        // 「新對話」下面：排程
+        _schedLink = new SideLink(Lang.T("排程"), "\uE121", "⏰") { Plain = true };
+        _schedLink.Click += (_, _) => { ShowKey("ai"); Ai.AiPage.Instance?.OpenSchedules(); };
+        _navTip.SetToolTip(_schedLink, Lang.T("排程"));
+        _topNav.Controls.Add(_schedLink);
+        // 「排程」下面：工具庫
+        _libLink = new SideLink(Lang.T("工具庫"), "", "▦") { Plain = true };
+        _libLink.Click += (_, _) => ShowKey("extensions");
+        _navTip.SetToolTip(_libLink, Lang.T("工具庫"));
+        _topNav.Controls.Add(_libLink);
         void PlaceNavHost()
         {
-            int bottom = _sidebar.Width < SideWide ? _sidebar.ClientSize.Height - Ui.S(12) : theme.Top - Ui.S(10);
-            _navHost.SetBounds(0, Ui.S(70), _sidebar.Width, Math.Max(Ui.S(40), bottom - Ui.S(70)));
+            bool c = _sidebar.Width < SideWide;
+            int w = _sidebar.Width, top = c ? Ui.S(56) : Ui.S(64);
+            // 上面：「新對話」一行，下面一條分隔線
+            _topNav.SetBounds(0, top, w, Ui.S(122));
+            _newLink?.SetBounds(c ? Ui.S(6) : Ui.S(10), 0, w - (c ? Ui.S(12) : Ui.S(20)), Ui.S(40));
+            _schedLink?.SetBounds(c ? Ui.S(6) : Ui.S(10), Ui.S(44), w - (c ? Ui.S(12) : Ui.S(20)), Ui.S(36));
+            _libLink?.SetBounds(c ? Ui.S(6) : Ui.S(10), Ui.S(84), w - (c ? Ui.S(12) : Ui.S(20)), Ui.S(36));
+            _line2.SetBounds(0, _topNav.Bottom + Ui.S(6), w, 1);
+            int y = _line2.Bottom + Ui.S(6);
+            if (c)
+            {
+                int mb = _sidebar.ClientSize.Height - Ui.S(12);
+                _navHost.SetBounds(0, y, w, Math.Max(Ui.S(40), mb - y));
+                LayoutNav();
+                return;
+            }
+            // 下面：所有工具（打開最多佔側欄 45%），工具庫 / 設定；中間：對話紀錄
+            int bottom = theme.Top - Ui.S(10);
+            int n = DisplayOrder().Count;   // 摺埋又冇開緊工具：唔留空位
+            int toolsH = Math.Min(n * Ui.S(40), (int)(_sidebar.ClientSize.Height * 0.45));
+            int hdrH = Ui.S(30);
+            int navTop = bottom - toolsH;
+            _toolsHdr?.SetBounds(Ui.S(10), navTop - hdrH, w - Ui.S(20), hdrH);
+            _navHost.SetBounds(0, navTop, w, toolsH);
+            _chatHost.SetBounds(0, y, w, Math.Max(0, navTop - hdrH - Ui.S(4) - y));
             LayoutNav();
         }
         _sidebar.Resize += (_, _) => { PlaceBy(); PlaceNavHost(); };
@@ -403,11 +532,24 @@ internal sealed class MainForm : Form
         AddPage(Lang.T("網頁工具"), Tools.DesignPage.BuildWeb, "webtool", Extensions.Web);
         // 加咗去工具欄嘅插件
         foreach (var id in Plugins.PluginStore.Pinned.ToList()) AddPluginPage(id);
-        AddPage(Lang.T("AI 助手"), Ai.AiPage.Build, "ai");
+        AddPage(Lang.T("新對話"), Ai.AiPage.Build, "ai");
         AddPage(Lang.T("工具庫"), () => new ExtensionsPage(), "extensions");
+        _moreNav = _pages[^1].Nav;
+        _navHost.Controls.Remove(_moreNav);
+        _moreNav.Visible = false;
         AddPage(Lang.T("設定"), BuildAboutPage, "settings");
+        // AI 助手同首頁放喺側欄最上面（唔跟工具一齊排次序）
+        foreach (var k in TopKeys)
+        {
+            int ti = _pageKeys.FindIndex(p => p.Key == k);
+            if (ti < 0) continue;
+            _navHost.Controls.Remove(_pages[ti].Nav);
+            _topNav.Controls.Add(_pages[ti].Nav);
+            _pages[ti].Nav.Visible = true;
+            _pages[ti].Nav.Visible = false;   // 換咗做上面嘅「新對話」一行
+        }
         LoadNavOrder();
-        LayoutNav();
+        _placeSide?.Invoke();
         HotkeyHub.CurrentPage = () => _current >= 0 ? _pageKeys[_current].Key : null;
         HotkeyHub.Start();
         Tools.PerfOverlay.Wire();
@@ -418,7 +560,7 @@ internal sealed class MainForm : Form
             Video.EdShell.Sync();
             Tools.DocShell.Sync();
             SyncPluginPages();
-            LayoutNav();
+            _placeSide?.Invoke();
             // 啱啱安裝咗：即刻整好個頁（佢嘅快捷鍵唔使打開過都用得）
             for (int i = 0; i < _pages.Count; i++)
                 if (PageVisible(i)) EnsureBuilt(i);
@@ -430,6 +572,23 @@ internal sealed class MainForm : Form
         ApplySidebar();   // 上次摺起咗就照摺
         // 開頭就整晒所有（已安裝嘅）頁（咁各頁嘅快捷鍵唔使打開過都用得）
         for (int i = _pages.Count - 1; i >= 0; i--) if (PageVisible(i)) Show(i);
+        // 側欄中間：AI 助手嘅對話紀錄（撳一個 = 去 AI 助手打開嗰個對話）
+        if (Ai.AiPage.Instance is { } aiPage)
+        {
+            var hist = aiPage.History;
+            hist.Parent?.Controls.Remove(hist);
+            hist.Dock = DockStyle.Fill;
+            hist.Picked += _ => ShowKey("ai");
+            hist.NewInFolder += _ => ShowKey("ai");
+            var histLbl = new Label
+            {
+                Text = Lang.T("最近對話"), Dock = DockStyle.Top, Height = Ui.S(26), ForeColor = Ui.TextFaint, Font = Ui.F(8.75f, FontStyle.Bold),
+                BackColor = Ui.Panel, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(Ui.S(16), 0, 0, 0)
+            };
+            _chatHost.Controls.Add(hist);
+        }
+        // 開程式先見到 AI 助手（主畫面）
+        ShowKey("ai");
         // 插件主題有背景圖：鋪喺成個視窗底
         try { Wallpaper.Attach(this, _sidebar); } catch (Exception ex) { AppPaths.LogError("主題背景圖", ex); }
     }
@@ -735,6 +894,7 @@ internal sealed class MainForm : Form
     {
         var nav = new NavItem(name);
         (nav.Glyph, nav.Hue) = Extensions.Look(ext ?? key);
+        nav.Pinned = PinnedKeys.Contains(key);
         nav.Compact = _sidebar.Width < SideWide;
         _navTip.SetToolTip(nav, name);   // 摺起咗先會顯示（_navTip.Active）
         int index = _pages.Count;
@@ -836,7 +996,7 @@ internal sealed class MainForm : Form
     // 首頁唔喺側欄顯示（撳左上角程式名返首頁）；工具庫、設定固定喺最底（唔可以拖 / 改次序）
     private static readonly string[] FixedTopKeys = { };
     private static readonly string[] FixedBottomKeys = { "extensions", "settings" };
-    private static readonly string[] HiddenNavKeys = { "home" };
+    private static readonly string[] HiddenNavKeys = { "ai", "home" };   // 首頁唔顯示；「新對話」放喺側欄最上面
     private bool IsFixed(int i) => HiddenNavKeys.Contains(_pageKeys[i].Key) || FixedTopKeys.Contains(_pageKeys[i].Key) || FixedBottomKeys.Contains(_pageKeys[i].Key);
     private int FixedTop => FixedTopKeys.Count(k => _pageKeys.Any(p => p.Key == k));
 
@@ -848,8 +1008,9 @@ internal sealed class MainForm : Form
     {
         int Find(string k) => _pageKeys.FindIndex(p => p.Key == k);
         var list = FixedTopKeys.Select(Find).Where(i => i >= 0).ToList();
-        list.AddRange(VisibleOrder());
-        list.AddRange(FixedBottomKeys.Select(Find).Where(i => i >= 0));
+        // 「所有工具」摺埋咗：淨係留而家開緊嗰個工具
+        list.AddRange(_toolsOpen ? VisibleOrder() : VisibleOrder().Where(i => i == _current || IsPinnedNav(i)));
+        if (_sidebar.Width < SideWide) list.Add(Find("settings"));
         return list.Where(PageVisible).ToList();
     }
 
@@ -904,6 +1065,8 @@ internal sealed class MainForm : Form
             menu.Items.Add(it);
             return it;
         }
+        Item(IsPinnedNav(index) ? Lang.T("取消釘選") : Lang.T("釘選"), true, () => TogglePin(index));
+        menu.Items.Add(new ToolStripSeparator());
         Item(Lang.T("上移"), pos > 0, () => MoveNav(index, vis[pos - 1], -1));
         Item(Lang.T("下移"), pos >= 0 && pos < vis.Count - 1, () => MoveNav(index, -1, vis[pos + 1]));
         menu.Items.Add(new ToolStripSeparator());
@@ -1001,7 +1164,8 @@ internal sealed class MainForm : Form
         bool overflow = total > avail;
         int w = _navHost.Width - (overflow ? Ui.S(6) : 0);
         int y = -_navOffset;
-        for (int i = 0; i < _pages.Count; i++) _pages[i].Nav.Visible = shown.Contains(i);
+        for (int i = 0; i < _pages.Count; i++)
+            if (!TopKeys.Contains(_pageKeys[i].Key) && _pages[i].Nav != _moreNav) _pages[i].Nav.Visible = shown.Contains(i);
         foreach (int i in shown)
         {
             _pages[i].Nav.SetBounds(0, y, w, _step - Ui.S(4));
@@ -1028,6 +1192,26 @@ internal sealed class MainForm : Form
         if (cur >= 0 && cur != i) { _current = -1; Show(cur); }
     }
 
+    /// <summary>某個工具（擴充工具代號）嘅頁面根控件（AI 用嚟讀介面）；未整就整。</summary>
+    internal Control? ToolRoot(string ext)
+    {
+        int i = _pageKeys.FindIndex(k => string.Equals(k.Ext, ext, StringComparison.OrdinalIgnoreCase) || k.Key == ext);
+        return i >= 0 ? EnsurePage(i)?.Page : null;
+    }
+
+    /// <summary>AI 回覆入面撳「打開工具」：跳去嗰個工具（擴充工具代號）嘅頁。</summary>
+    internal void OpenTool(string ext)
+    {
+        // 「scripts/腳本資料夾」：打開工具之後再打開嗰樣嘢
+        string? item = null;
+        int slash = ext.IndexOf('/');
+        if (slash > 0) { item = Uri.UnescapeDataString(ext[(slash + 1)..]); ext = ext[..slash]; }
+        int i = _pageKeys.FindIndex(k => string.Equals(k.Ext, ext, StringComparison.OrdinalIgnoreCase) || k.Key == ext);
+        if (i < 0 || !PageVisible(i)) return;
+        Show(i);
+        if (item != null && ext == Extensions.Scripts) Scripts.ScriptsPage.Instance?.OpenFolder(item);
+    }
+
     /// <summary>用 key 跳去某一頁（首頁「前往」用）。</summary>
     internal void ShowKey(string key)
     {
@@ -1051,8 +1235,25 @@ internal sealed class MainForm : Form
             if (_pages[i].Page != null) _pages[i].Page!.Visible = i == index;
         }
         _current = index;
+        _bottomLinks?.Invoke();
         ApplySidebar();   // 入 / 離開文書工具：開住文件就自動摺起
+        if (!_toolsOpen) _placeSide?.Invoke();   // 「所有工具」摺埋：而家開緊嘅工具要顯示
         try { PageShown?.Invoke(_pageKeys[index].Key); } catch (Exception ex) { AppPaths.LogError("插件 page 事件", ex); }
+    }
+
+    /// <summary>
+    /// 移除工具（揀咗刪資料）：閂咗屬於呢個工具嘅頁（下次打開會重新整過），
+    /// 咁 WebView 先會放開資料夾，資料先刪得到。
+    /// </summary>
+    internal void UnloadPages(string ext)
+    {
+        for (int i = 0; i < _pages.Count; i++)
+        {
+            if (_pageKeys[i].Ext != ext || _pages[i].Page is not { } pg) continue;
+            if (_current == i) _current = -1;
+            try { _content.Controls.Remove(pg); pg.Dispose(); } catch (Exception ex) { AppPaths.LogError("閂頁 " + ext, ex); }
+            _pages[i] = (_pages[i].Nav, _pages[i].Build, null);
+        }
     }
 
     /// <summary>未起過嘅頁面就起佢（隱藏住），唔會切換過去。</summary>
@@ -1131,6 +1332,9 @@ internal sealed class MainForm : Form
         });
         set.SetContent(flow);
         stack.AddRow(set);
+
+        // ---- VPN（成個工具箱經 VPN 連線）----
+        stack.AddRow(MultiTool.Net.VpnUi.Card(this));
 
         // ---- 通知（我的腳本：完成 / 出錯 / 通知步驟）----
         var notify = new CardPanel
@@ -1604,5 +1808,117 @@ internal sealed class LanguagePickDialog : Form
         }
         int rows = (Lang.All.Length + cols - 1) / cols;
         ClientSize = new Size(pad * 2 + cols * bw + gap, y0 + rows * (bh + gap) + Ui.S(14));
+    }
+}
+
+/// <summary>側欄分組標題（「所有工具」）：細粗灰字 + 分隔線 + 箭咀，撳一下打開 / 摺埋。</summary>
+internal sealed class SideGroupHeader : Control
+{
+    private bool _open = true, _hover;
+
+    public SideGroupHeader(string text)
+    {
+        Text = text;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        Cursor = Cursors.Hand;
+        BackColor = Ui.Panel;
+    }
+
+    public bool Open { get => _open; set { _open = value; Invalidate(); } }
+
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; Invalidate(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Ui.Panel);
+        Ui.Smooth(g);
+        if (_hover)
+        {
+            using var path = Ui.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Ui.S(6f));
+            using var b = new SolidBrush(Ui.Card);
+            g.FillPath(b, path);
+        }
+        var f = Ui.F(8.75f, FontStyle.Bold);
+        var col = _hover ? Ui.Text : Ui.TextFaint;
+        int pad = Ui.S(8);
+        var sz = TextRenderer.MeasureText(Text, f);
+        TextRenderer.DrawText(g, Text, f, new Rectangle(pad, 0, sz.Width, Height), col, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        int lineX = pad + sz.Width + Ui.S(8), chevX = Width - pad - Ui.S(6);
+        using (var pen = new Pen(Ui.Border, 1f)) g.DrawLine(pen, lineX, Height / 2, chevX - Ui.S(10), Height / 2);
+        Field.Chevron(g, new PointF(chevX, Height / 2f), Ui.S(4f), _open, col);
+    }
+}
+
+/// <summary>側欄頂部標題「✦ AI 助手」（好似 Marketing Tools）：撳一下返 AI 對話。</summary>
+internal sealed class SideHeader : Control
+{
+    public SideHeader(string text)
+    {
+        Text = text;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        Cursor = Cursors.Hand;
+        BackColor = Ui.Panel;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Ui.Panel);
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+        int ic = Ui.S(24);
+        TextRenderer.DrawText(g, "✦", Ui.F(13f), new Rectangle(0, 0, ic, Height), Ui.Accent2, flags | TextFormatFlags.HorizontalCenter);
+        TextRenderer.DrawText(g, Text, Ui.F(11.5f, FontStyle.Bold), new Rectangle(ic + Ui.S(6), 0, Width - ic - Ui.S(6), Height), Ui.Text, flags);
+    }
+}
+
+/// <summary>側欄一行連結（例如「新對話」）：圖示 + 字，冇色底；滑過有淺色底。摺起側欄就淨係顯示圖示。</summary>
+internal sealed class SideLink : Control
+{
+    private readonly string _glyph, _fallback;
+    private bool _hover, _compact;
+
+    public SideLink(string text, string glyph, string fallback)
+    {
+        Text = text;
+        _glyph = glyph;
+        _fallback = fallback;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        Cursor = Cursors.Hand;
+        BackColor = Ui.Panel;
+    }
+
+    public bool Compact { get => _compact; set { _compact = value; Invalidate(); } }
+    /// <summary>true = 普通一行連結（冇邊框，滑過先有淺色底）；false = 有邊框嘅掣。</summary>
+    public bool Plain { get; set; }
+
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; Invalidate(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Ui.Panel);
+        Ui.Smooth(g);
+        using (var path = Ui.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Ui.S(9f)))
+        {
+            if (!Plain || _hover)
+                using (var b = new SolidBrush(_hover ? (Plain ? Ui.Card : Ui.CardHi) : Ui.Card)) g.FillPath(b, path);
+            if (!Plain)
+            {
+                // 一個掣：圓角、有邊框；滑過邊框著主題色
+                using var pen = new Pen(_hover ? Ui.Accent : Ui.BorderHi, 1f);
+                g.DrawPath(pen, path);
+            }
+        }
+        var col = Plain && !_hover ? Ui.TextDim : Ui.Text;
+        var fam = Ai.IconBtn.Family;
+        using var icon = fam != null ? new Font(fam, 12f, FontStyle.Regular, GraphicsUnit.Point) : null;
+        int ic = Ui.S(24), x = _compact ? (Width - ic) / 2 : Ui.S(12);
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+        TextRenderer.DrawText(g, fam != null ? _glyph : _fallback, icon ?? Ui.F(11f), new Rectangle(x, 0, ic, Height), col, flags | TextFormatFlags.HorizontalCenter);
+        if (!_compact)
+            TextRenderer.DrawText(g, Text, Ui.F(10.5f), new Rectangle(x + ic + Ui.S(12), 0, Width - x - ic - Ui.S(16), Height), col, flags | TextFormatFlags.EndEllipsis);
     }
 }

@@ -47,7 +47,20 @@ public static class AppPaths
         try
         {
             Directory.CreateDirectory(Data);
-            File.AppendAllText(ErrorLog, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {where}: {ex}{Environment.NewLine}{Environment.NewLine}");
+            string text;
+            try { text = ex.ToString(); }
+            catch (Exception x)
+            {
+                text = ex.GetType().FullName + " (" + x.GetType().Name + ")";
+                try { if (ex is FileNotFoundException fnf) text += " file=" + fnf.FileName; } catch { }
+                try { text += " site=" + ex.TargetSite?.DeclaringType?.FullName + "." + ex.TargetSite?.Name; } catch { }
+                try { text += " src=" + ex.Source; } catch { }
+                try { if (ex.InnerException != null) text += " inner=" + ex.InnerException.GetType().FullName + ": " + ex.InnerException.Message; } catch { }
+                try { text += " hr=0x" + ex.HResult.ToString("X8"); } catch { }
+                try { text += Environment.NewLine + ex.StackTrace; } catch { }
+                text += Environment.NewLine + "--- logged from:" + Environment.NewLine + Environment.StackTrace;
+            }
+            File.AppendAllText(ErrorLog, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {where}: {text}{Environment.NewLine}{Environment.NewLine}");
         }
         catch { }
     }
@@ -971,6 +984,9 @@ namespace UI
         /// <summary>名左邊嘅細圖示（同工具庫一樣）。</summary>
         public string Glyph = "";
         public Color Hue = Ui.Accent;
+        private bool _pinned;
+        /// <summary>釘選咗：右邊畫一個釘（「所有工具」摺埋都照顯示）。</summary>
+        public bool Pinned { get => _pinned; set { if (_pinned != value) { _pinned = value; Invalidate(); } } }
         private bool _compact;
         /// <summary>側欄摺起咗：淨係畫圖示（冇圖示就畫第一個字）。</summary>
         public bool Compact { get => _compact; set { if (_compact != value) { _compact = value; Invalidate(); } } }
@@ -1034,10 +1050,22 @@ namespace UI
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 tx = (int)(ir.Right + Ui.S(10f));
             }
+            int right = (int)r.Right;
+            if (_pinned)
+            {
+                // 右邊嘅釘
+                string? fam = MultiTool.Ai.IconBtn.Family;
+                int pw = Ui.S(22);
+                var pr = new Rectangle(right - pw - Ui.S(6), (int)r.Y, pw, (int)r.Height);
+                using var pf = fam != null ? new Font(fam, Ui.F(9f).Size) : Ui.F(8.5f);
+                TextRenderer.DrawText(g, fam != null ? "" : "📌", pf, pr, _active || _hover ? Ui.Text : Ui.TextDim,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                right = pr.Left - Ui.S(2);
+            }
             var nf = _active ? Ui.F(10f, FontStyle.Bold) : Font;
-            using var fit = Ui.Shrink(Text, nf, (int)r.Right - tx - Ui.S(2));
+            using var fit = Ui.Shrink(Text, nf, right - tx - Ui.S(2));
             TextRenderer.DrawText(g, Text, fit ?? nf,
-                new Rectangle(tx, (int)r.Y, (int)r.Right - tx, (int)r.Height),
+                new Rectangle(tx, (int)r.Y, right - tx, (int)r.Height),
                 _active ? Ui.Text : Ui.TextDim, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
     }

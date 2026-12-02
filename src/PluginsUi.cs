@@ -33,7 +33,7 @@ internal sealed class EditorWeb
         {
             string data = Path.Combine(AppPaths.Data, "webview", "editor");
             Directory.CreateDirectory(data);
-            _env = await CoreWebView2Environment.CreateAsync(null, data);
+            _env = await CoreWebView2Environment.CreateAsync(null, data, MultiTool.Net.Vpn.WvOptions());
         }
         w._ctl = await _env.CreateCoreWebView2ControllerAsync(host.Handle);
         w._ctl.DefaultBackgroundColor = EditorWeb.Back;
@@ -1118,7 +1118,16 @@ internal sealed class PluginAssist
         public Dictionary<string, string?>? Undo;   // 套用之前嘅檔案（null = 本來冇）
     }
     private static readonly Dictionary<string, State> States = new();
-    private State? St => _cur() is { } m ? (States.TryGetValue(m.Id, out var s) ? s : States[m.Id] = new State()) : null;
+    private State? St
+    {
+        get
+        {
+            if (_cur() is not { } m) return null;
+            if (!States.TryGetValue(m.Id, out var s)) States[m.Id] = s = new State();
+            s.Chat.Bind(Extensions.Plugins, m.Id, m.Name.Length > 0 ? m.Name : m.Id);
+            return s;
+        }
+    }
 
     public PluginAssist(Control host, PluginsPage page, Func<PluginManifest?> cur, Action applied)
     {

@@ -190,7 +190,7 @@ internal sealed class OfficeWeb
     {
         string data = Path.Combine(AppPaths.Data, "webview", "office");
         Directory.CreateDirectory(data);
-        var env = await CoreWebView2Environment.CreateAsync(null, data);
+        var env = await CoreWebView2Environment.CreateAsync(null, data, MultiTool.Net.Vpn.WvOptions());
         var w = new OfficeWeb { _host = host, _pending = openPath, _cad = cad, _ctl = await env.CreateCoreWebView2ControllerAsync(host.Handle) };
         w._ctl.DefaultBackgroundColor = Ui.Bg;
         try { w._ctl.AllowExternalDrop = true; } catch { }

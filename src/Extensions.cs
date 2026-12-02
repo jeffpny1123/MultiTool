@@ -343,7 +343,7 @@ internal sealed class ExtensionsPage : Panel
         Disposed += (_, _) => Extensions.Changed -= OnExtChanged;
         _empty = Ui.Text_(Lang.T("搵唔到相關工具"), Ui.TextDim, Ui.F(9.75f), new Padding(0));
         Controls.Add(_empty);
-        _hint = Ui.Text_(Lang.T("揀你想用嘅工具：安裝之後會喺左邊顯示；唔用可以移除（你嘅資料唔會刪走）。"), Ui.TextDim, Ui.F(9.5f), new Padding(0));
+        _hint = Ui.Text_(Lang.T("揀你想用嘅工具：安裝之後會喺左邊顯示；唔用可以移除（移除時可以揀要唔要刪埋資料）。"), Ui.TextDim, Ui.F(9.5f), new Padding(0));
         Controls.Add(_title);
         Controls.Add(_hint);
         foreach (var e in Extensions.All)
@@ -560,12 +560,22 @@ internal sealed class ExtensionsPage : Panel
             if (_cts != null) { _cts.Cancel(); return; }
             if (Installed)
             {
-                if (MessageBox.Show(FindForm(), Lang.F("移除「{0}」？\n\n左邊會唔再顯示佢；你嘅腳本 / 影片等資料唔會刪走。", _e.Name), Program.AppName,
-                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                // 問埋要唔要刪資料（預設唔刪；刪就放入資源回收筒）
+                var data = ToolData.PathsFor(_e.Id);
+                var (ok, wipe) = RemoveToolDialog.Ask(FindForm(), _e.Name, data);
+                if (!ok) return;
                 if (_e.Id == Extensions.Scripts) Scripts.ScriptRunner.StopEverything(Lang.T("已移除我的腳本"));
                 try { _e.Remove?.Invoke(); } catch { }
                 Extensions.Set(_e.Id, false);
                 Refresh_();
+                if (wipe)
+                {
+                    SetStatus(Lang.T("刪緊資料…"));
+                    try { MainForm.Instance?.UnloadPages(_e.Id); } catch (Exception ex) { AppPaths.LogError("閂頁", ex); }
+                    ToolData.CloseWindows(_e.Id);
+                    int left = await ToolData.DeleteAsync(data);
+                    SetStatus(left == 0 ? Lang.T("已刪除資料（喺資源回收筒）") : Lang.F("已刪除資料；{0} 項用緊，下次開程式先刪", left));
+                }
                 return;
             }
             if (_e.Install != null && !(_e.Ready?.Invoke() ?? false))
@@ -589,6 +599,7 @@ internal sealed class ExtensionsPage : Panel
                 }
                 _cts = null;
             }
+            ToolData.CancelPending(_e.Id);   // 之前移除時刪唔到、等緊下次開程式先刪嘅：而家裝返，唔好刪
             Extensions.Set(_e.Id, true);
             Refresh_();
         }

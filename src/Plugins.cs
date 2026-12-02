@@ -305,7 +305,7 @@ internal sealed class PluginWeb
         if (_env != null) return _env;
         string data = Path.Combine(AppPaths.Data, "webview", "plugins");
         Directory.CreateDirectory(data);
-        return _env = await CoreWebView2Environment.CreateAsync(null, data);
+        return _env = await CoreWebView2Environment.CreateAsync(null, data, MultiTool.Net.Vpn.WvOptions());
     }
 
     public static async Task<PluginWeb> CreateAsync(Control host, PluginManifest m, bool dev, Action<string, string> log)

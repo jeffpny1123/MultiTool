@@ -1806,7 +1806,7 @@ internal sealed class ServerAssist
         _s = s;
         _changed = changed;
         _settingsApplied = settingsApplied;
-        _st = States.TryGetValue(s.Key, out var st) ? st : States[s.Key] = new Ai.AssistState();
+        _st = (States.TryGetValue(s.Key, out var st) ? st : States[s.Key] = new Ai.AssistState()).Bind(Extensions.GameServer, s.Key, s.Def.Name + " · " + s.Name);
         _cloud = new Ai.CloudButton { Visible = false };
         _panel = new Ai.AssistPanel
         {

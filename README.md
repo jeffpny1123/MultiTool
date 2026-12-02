@@ -370,10 +370,27 @@ Interface languages / 介面語言：Traditional Chinese, Simplified Chinese, En
   **通知**：設定 Discord webhook（設有**測試**按鈕），供「通知」步驟及完成／出錯通知使用。
 - **Backup & restore**: export My Scripts, tool settings and hotkeys to one zip, and restore it on another PC. Downloaded tools, AI models, game servers and files over 50 MB are skipped.
   **備份及還原**：將我的腳本、各工具設定及快捷鍵匯出為一個 zip，可於另一部電腦還原；不包括下載的工具、AI 模型、遊戲伺服器及大於 50 MB 的檔案。
+- **VPN**: send all of the toolkit's connections (built-in web pages, downloads, AI, mail, updates and the tools it launches) through your VPN, without affecting other apps and without running the VPN's own app. Import a WireGuard config file (for example from Surfshark's manual setup) or enter a SOCKS5 proxy with service credentials (for example NordVPN). **Test connection** shows the IP and country you appear from; the kill switch (on by default) blocks every connection while the VPN is down. Local network addresses (NAS, localhost) stay direct. Changes take effect after a restart.
+  **VPN**：令整個工具箱的連線（內建網頁、下載、AI、郵件、更新，以及它開啟的工具）經你的 VPN，不影響其他程式，亦無需開啟 VPN 的 App。可匯入 WireGuard 設定檔（例如 Surfshark 手動設定），或填寫 SOCKS5 代理及 service credentials（例如 NordVPN）。**測試連線**會顯示你出去的 IP 及國家；斷線保護（預設開啟）會在 VPN 中斷時封鎖所有連線。區域網絡地址（NAS、localhost）照常直接連線。修改後需重新啟動程式。
 - **Sidebar order**: drag items in the sidebar up or down, or right-click for Move up / Move down / Reset order. Home stays at the top and Tool library / Settings at the bottom. Each item has a small icon.
   **側欄排序**：可直接拖曳側欄項目上下移動，或右鍵選擇上移／下移／重設排序；首頁固定在最頂，工具庫及設定固定在最底。每項附小圖示。
 
 **AI Assistant AI 助手** — uses the AI command-line tool already installed and signed in on your computer / 使用你電腦上已安裝並已登入的 AI 命令列工具
+
+- **Main screen**: the app opens on the AI chat. The sidebar has **New chat** at the top, your recent chats in the middle, and **All tools** (can be folded) with Tool library and Settings at the bottom. An empty chat shows suggestions (write an email, key points, translate, automation script, explain code, brainstorm) that fill the input box.
+  **主畫面**：開程式即見 AI 對話。側欄最上面是**新對話**，中間是最近對話，下面是可摺起的**所有工具**及工具庫、設定。未有對話時會顯示建議（寫電郵、整理重點、翻譯、寫自動化腳本、解釋程式碼、想點子），按一下即填入輸入框。
+- **AI teamwork**: under the model picker, turn on AI teamwork and pick which AI (and model) handles each role: General chat (the lead), Documents, Coding, Image generation, Video generation, Research, Translation, Content review, or your own roles. The lead answers simple questions itself, otherwise hands up to 4 tasks to the other AIs in order and combines the result. With Content review ticked, every final answer is checked once more. Image and video tasks open the local AI image / video window with the description filled in.
+  **AI 分工**：於選擇模型的選單開啟 AI 分工，為每項分工選擇負責的 AI 及模型：一般對話（主管）、文書項目、程式編寫、圖片生成、影片生成、搜尋資料、翻譯、內容審查，亦可自訂分工。主管會直接回答簡單問題，否則按次序把最多 4 項工作交給其他 AI，最後整合答覆；勾選內容審查後，每次最後答覆都會再檢查一次。圖片及影片工作會開啟本機 AI 製圖／製影片視窗並填入描述。
+- **Folder chats work like Claude Code**: once a chat is connected to a folder, the AI can read and write files, run commands and use the internet there without asking for each step (private places such as .ssh and browser data stay blocked). Chats without a folder are chat-only.
+  **連接資料夾的對話與 Claude Code 一樣**：連接資料夾後，AI 可在該處讀寫檔案、執行指令及上網，無需逐步批准（.ssh、瀏覽器資料等私人位置仍然禁止）。未連接資料夾的對話只可對話。
+- **Replies**: Markdown with tables, code boxes with a Copy button, and forms the AI can ask you to fill in (choose, then Submit sends your answers). Chats are grouped by project folder in the sidebar; the connected project shows under the input box.
+  **回覆**：支援 Markdown 及表格、附「複製」按鈕的程式碼框，以及 AI 可要求你填寫的問卷（選擇後按「提交」即傳送答案）。側欄按專案資料夾分組顯示對話；已連接的專案顯示於輸入框下方。
+- **Scheduled**: under New chat, set tasks for the AI to run once, daily, on chosen weekdays or every few hours; each result is saved as a new chat (⏰) with a notification. The app must be running; a missed run happens once when the app next starts.
+  **排程**：於「新對話」下方設定讓 AI 一次、每日、每星期指定日子或每隔數小時執行的工作；結果會存成新對話（⏰）並發出通知。程式須開著才會執行；錯過的會在下次開啟程式時補做一次。
+- **AI PC control (Claude Code, Codex, Gemini)**: turn on "Let AI control this PC" in the + menu of a chat. The AI can take screenshots, click, type, press keys and scroll; before it uses each new app, a card in the chat asks you to allow once, always in this chat, allow all apps, or decline. It can never control the Rabi Toolkit window itself.
+  **AI 控制電腦（Claude Code、Codex、Gemini）**：於對話的「＋」選單開啟「允許 AI 控制電腦」。AI 可截圖、點按、輸入文字、按鍵及捲動；每次操作新的程式前，對話中會出現卡片讓你選擇允許一次、此對話一律允許、全部程式都允許或拒絕。AI 永遠不能操作拉比工具箱本身的視窗。
+- **AI uses your tools (Claude Code, Codex, Gemini)**: in the AI chat, the AI can open any installed tool and use all its features — it reads the tool's buttons, fields and lists, clicks and fills them in for you (for example adding a Ledger entry or making a QR code), and can create scripts in My Scripts directly. A "Go to …" button under the reply opens the tool or the new item. Approval follows the permission setting (Manual asks every time, Semi-auto once per tool). Tools built as web pages (Documents, Rabi Design, Web Builder) are reached with PC control. AI chats inside My Scripts, Workshop and Game Servers also appear in the sidebar, grouped by tool.
+  **AI 使用你的工具（Claude Code、Codex、Gemini）**：在 AI 對話中，AI 可開啟任何已安裝的工具並使用其所有功能——讀取工具的按鈕、欄位及清單，替你點按和填寫（例如新增一筆記帳或製作 QR 碼），亦可直接在「我的腳本」建立腳本。回覆下方的「前往 …」按鈕可開啟該工具或新項目。批准方式跟隨權限設定（手動每次詢問，半自動每個工具詢問一次）。以網頁製作的工具（文書工具、設計工具、網頁工具）需透過控制電腦操作。「我的腳本」、「工作坊」及「遊戲伺服器」內的 AI 對話亦會按工具分組顯示在側欄。
 
 | Platform 平台 | Required tool 所需工具 |
 |---|---|
@@ -413,6 +430,24 @@ Interface languages / 介面語言：Traditional Chinese, Simplified Chinese, En
 ---
 
 ## Changelog 更新紀錄
+
+### v0.3.0
+- **New: AI chat is the main screen** — Rabi Toolkit opens on a new chat. The sidebar has New chat, Scheduled and the Tool library at the top, your chat history (grouped by project folder or by tool) and a foldable "All tools" list; right-click a tool to pin it so it stays visible when the list is folded. Settings is at the bottom under the language.
+  **新增：AI 對話成為主畫面**——拉比工具箱開啟後直接進入新對話。側欄上方有「新對話」、「排程」及「工具庫」，中間為對話紀錄（按專案資料夾或工具分組），下方為可摺疊的「所有工具」；於工具按右鍵可釘選，摺起清單時仍會顯示。「設定」移到語言下方。
+- **New: works like Claude Code** — choose the AI, model and thinking level at the bottom right (Claude Code, Codex, Gemini), and the permission setting next to it (Manual / Semi-auto / Full access). Work in progress shows as a live task list; replies follow the language you write in, with copyable code boxes and fill-in forms.
+  **新增：使用方式如 Claude Code**——右下角可選擇 AI、模型及思考程度（Claude Code、Codex、Gemini），旁邊可設定權限（手動／半自動／全部授權）。進行中的工作會以即時工作清單顯示；回覆跟隨你使用的語言，並提供可複製的程式碼框及可填寫的表單。
+- **New: AI uses your tools** — Claude Code, Codex and Gemini can open any installed tool and use its features for you, create scripts in My Scripts, and (if you allow it) control your PC. Each action asks for permission in the chat according to your permission setting, and a "Go to …" button opens what was made.
+  **新增：AI 使用你的工具**——Claude Code、Codex 及 Gemini 可開啟任何已安裝的工具並替你操作、在「我的腳本」建立腳本，以及（經你允許後）控制電腦。每項操作會按權限設定在對話中詢問，並提供「前往 …」按鈕開啟製作好的項目。
+- **New: AI teamwork** — "AI Team" lets a lead AI split work between roles (documents, code, images, video, research, translation, content review), each with its own AI and model; with content review on, every reply is checked at the end.
+  **新增：AI 分工**——「AI 分工」讓主管 AI 將工作分配給不同角色（文書、程式、圖片、影片、資料搜集、翻譯、內容審查），每個角色可設定所用的 AI 及模型；開啟內容審查後，每次回覆最後都會經過審查。
+- **New: Scheduled AI tasks** — run a prompt once, hourly, daily or weekly.
+  **新增：AI 排程**——設定問題在指定時間執行一次，或每小時／每日／每星期執行。
+- **New: built-in VPN** — connect with WireGuard (e.g. Surfshark, NordVPN configs) or SOCKS5 so all of Rabi Toolkit's connections go through the VPN, with an optional kill switch.
+  **新增：內置 VPN**——以 WireGuard（例如 Surfshark、NordVPN 設定檔）或 SOCKS5 連線，令拉比工具箱的所有連線經 VPN 傳送，可選用斷線保護。
+- **New: Web Builder** — build a web page without code on a 12-column snap grid, with section templates, a phone view and Vite + React project export.
+  **新增：網頁工具**——在 12 欄對齊格線上不用寫程式製作網頁，附區塊範本、手機版檢視及匯出 Vite + React 專案。
+- **Improved: Email AI watch** — catches up on mail received while the app was closed, stricter matching, and the tray icon is always on.
+  **改進：電子郵件 AI 監聽**——會補看程式關閉期間收到的郵件，配對更嚴格，系統匣圖示常駐。
 
 ### v0.2.9
 - **New: Documents** (Tool library, installed by default for new users) — one tool for documents (.docx), spreadsheets (.xlsx, with real charts), slides (.pptx) and PDFs; the file you open decides which editor is shown. The PDF Editor is now part of it. Files are processed only on your PC.
@@ -858,6 +893,7 @@ Bundled in the executable / 已包含於執行檔內：
 Downloaded by the user on demand, not bundled in the executable / 由用戶按需下載，並未包含於執行檔內：
 
 - [paper.js](http://paperjs.org/), [jsPDF](https://github.com/parallax/jsPDF), [svg2pdf.js](https://github.com/yWorks/svg2pdf.js) and [JSZip](https://stuk.github.io/jszip/) — MIT License (JSZip used under its MIT option), used by Design for vector drawing, PDF export and project files (full list in `lib/design/THIRD-PARTY-LICENSES.txt`) / 設計工具用於向量繪圖、匯出 PDF 及專案檔（完整清單見 `lib/design/THIRD-PARTY-LICENSES.txt`）
+- [wireproxy](https://github.com/windtf/wireproxy) — ISC License, downloaded when you choose WireGuard in the VPN settings (SHA-256 checked) / 於 VPN 設定選擇 WireGuard 時下載（核對 SHA-256）
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and [OpenAI Whisper](https://github.com/openai/whisper) models — MIT License
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) — MIT License
 - [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) — MIT License, downloaded when you install an AI image or AI video model / 安裝 AI 製圖或 AI 製影片模型時下載

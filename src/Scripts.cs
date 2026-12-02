@@ -2259,6 +2259,14 @@ public sealed class ScriptsPage : Panel
         DragDrop += (_, e) => { foreach (var f in ScriptFiles.Dropped(e)) ScriptFiles.Import(FindForm(), f); };
     }
 
+    /// <summary>打開某個腳本（AI 整好之後撳「前往」）：未喺清單就先讀入。</summary>
+    public void OpenFolder(string folder)
+    {
+        AddNewFromDisk();
+        var sc = _scripts.FirstOrDefault(x => string.Equals(x.Folder, folder, StringComparison.OrdinalIgnoreCase));
+        if (sc != null) Open(sc);
+    }
+
     /// <summary>data\scripts 多咗嘅腳本資料夾（例如啱啱匯入）加入清單。</summary>
     public void AddNewFromDisk()
     {

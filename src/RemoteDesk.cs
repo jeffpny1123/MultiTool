@@ -909,7 +909,7 @@ internal static class RemoteConnect
             {
                 using var to = new CancellationTokenSource(TimeSpan.FromSeconds(4));
                 using var link = CancellationTokenSource.CreateLinkedTokenSource(to.Token, ct);
-                await c.ConnectAsync(ep, link.Token);
+                await MultiTool.Net.Vpn.ConnectAsync(c, ep.Address.ToString(), ep.Port, link.Token);
                 status(Lang.T("驗證緊（對方可能要撳「允許」）…"));
                 using var hs = new CancellationTokenSource(TimeSpan.FromSeconds(45));
                 using var link2 = CancellationTokenSource.CreateLinkedTokenSource(hs.Token, ct);
