@@ -35,7 +35,7 @@ internal sealed class ComposeWeb
         string data = Path.Combine(MailStore.Dir, "webview");   // 同睇信共用（同一個瀏覽器程序）
         Directory.CreateDirectory(data);
         var env = await CoreWebView2Environment.CreateAsync(null, data, MultiTool.Net.Vpn.WvOptions());
-        w._ctl = await env.CreateCoreWebView2ControllerAsync(host.Handle);
+        w._ctl = await MultiTool.Net.Vpn.ControllerAsync(env, host.Handle);
         w._ctl.DefaultBackgroundColor = Ui.Input;
         try { w._ctl.AllowExternalDrop = true; } catch { }
         w._ctl.Bounds = host.ClientRectangle;

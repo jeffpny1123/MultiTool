@@ -190,7 +190,7 @@ internal sealed class FlashWeb
         Directory.CreateDirectory(data);
         // 自己一個瀏覽器資料夾：可以設定遊戲聲音唔使先撳一下
         var env = await CoreWebView2Environment.CreateAsync(null, data, MultiTool.Net.Vpn.WvOptions("--autoplay-policy=no-user-gesture-required"));
-        var w = new FlashWeb { _ctl = await env.CreateCoreWebView2ControllerAsync(host.Handle) };
+        var w = new FlashWeb { _ctl = await MultiTool.Net.Vpn.ControllerAsync(env, host.Handle) };
         w._ctl.DefaultBackgroundColor = Color.Black;
         w._ctl.Bounds = host.ClientRectangle;
         host.Resize += (_, _) => { try { w._ctl.Bounds = host.ClientRectangle; } catch { } };

@@ -35,7 +35,7 @@ internal sealed class EditorWeb
             Directory.CreateDirectory(data);
             _env = await CoreWebView2Environment.CreateAsync(null, data, MultiTool.Net.Vpn.WvOptions());
         }
-        w._ctl = await _env.CreateCoreWebView2ControllerAsync(host.Handle);
+        w._ctl = await MultiTool.Net.Vpn.ControllerAsync(_env, host.Handle);
         w._ctl.DefaultBackgroundColor = EditorWeb.Back;
         w._ctl.Bounds = host.ClientRectangle;
         host.Resize += (_, _) => { try { w._ctl.Bounds = host.ClientRectangle; } catch { } };

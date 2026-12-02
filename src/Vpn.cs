@@ -29,7 +29,7 @@ namespace MultiTool.Net;
 //  斷線保護：VPN 唔通就唔准直接連（唔會漏真實 IP）。改設定要重新開程式先生效。
 // =====================================================================
 
-internal enum VpnMode { Off, WireGuard, Socks5 }
+internal enum VpnMode { Off, WireGuard, Socks5, Nord }
 internal enum VpnState { Off, Connecting, Connected, Failed }
 
 internal sealed class VpnConfig
@@ -42,6 +42,14 @@ internal sealed class VpnConfig
     public string User { get; set; } = "";
     public string Pass { get; set; } = "";     // DPAPI 加密
     public bool KillSwitch { get; set; } = true;
+    // NordVPN 一鍵連接：access token（DPAPI 加密）、國家（0 = 自動揀最快）、儲存時產生嘅 WireGuard 設定（DPAPI 加密）
+    public string NordToken { get; set; } = "";
+    public int NordCountry { get; set; }
+    public string NordCountryName { get; set; } = "";
+    public string NordServer { get; set; } = "";
+    public string NordConf { get; set; } = "";
+    /// <summary>虛擬定位：內置網頁問位置時答 VPN 所在地。</summary>
+    public bool FakeLocation { get; set; } = true;
 
     public VpnConfig Clone() => (VpnConfig)MemberwiseClone();
 }
@@ -62,6 +70,24 @@ internal static class Vpn
     public static VpnState State { get; private set; } = VpnState.Off;
     public static string Ip { get; private set; } = "";
     public static string Where { get; private set; } = "";
+
+    /// <summary>標題列顯示嘅連線目的地（例如「Taiwan #123」）。</summary>
+    public static string Destination
+    {
+        get
+        {
+            var c = Config;
+            string name = c.Mode switch
+            {
+                VpnMode.Nord => c.NordServer,
+                VpnMode.WireGuard => c.WgName,
+                VpnMode.Socks5 => c.Host.Trim(),
+                _ => "",
+            };
+            if (name.Length == 0) name = Where;
+            return name;
+        }
+    }
     public static string Error { get; private set; } = "";
     /// <summary>狀態變咗（可能喺背景 thread 觸發）。</summary>
     public static event Action? Changed;
@@ -104,9 +130,75 @@ internal static class Vpn
     public static string? Problem(VpnConfig c) => c.Mode switch
     {
         VpnMode.WireGuard => WgCheck(Unprotect(c.WgConf)),
+        VpnMode.Nord => Unprotect(c.NordToken).Trim().Length == 0 ? Lang.T("未填 NordVPN token") : WgCheck(Unprotect(c.NordConf)),
         VpnMode.Socks5 => c.Host.Trim().Length == 0 ? Lang.T("未填伺服器") : c.Port is < 1 or > 65535 ? Lang.T("Port 唔啱") : null,
         _ => null,
     };
+
+    /// <summary>WireGuard 類（自己匯入嘅設定檔或者 NordVPN）：都係用 wireproxy。</summary>
+    public static bool IsWg(VpnConfig c) => c.Mode is VpnMode.WireGuard or VpnMode.Nord;
+    /// <summary>今次用嘅 WireGuard 設定（已解密）。</summary>
+    public static string WgText(VpnConfig c) => Unprotect(c.Mode == VpnMode.Nord ? c.NordConf : c.WgConf);
+
+    // ---------------- NordVPN（一鍵連接）----------------
+    // 用 NordVPN 網站本身用嘅公開 API：token 換 NordLynx（WireGuard）私密金鑰，再揀負載最低嘅伺服器。
+    private const string NordApi = "https://api.nordvpn.com/v1/";
+    public const string NordTokenPage = "https://my.nordaccount.com/dashboard/nordvpn/manual-configuration/";
+
+    /// <summary>直接連 NordVPN API（唔經工具箱自己嘅代理，費事 VPN 未通時卡住）。</summary>
+    private static HttpClient NordHttp() => new(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(20) };
+
+    public static async Task<List<(int Id, string Name)>> NordCountriesAsync(CancellationToken ct)
+    {
+        using var h = NordHttp();
+        using var doc = JsonDocument.Parse(await h.GetStringAsync(NordApi + "servers/countries", ct));
+        return doc.RootElement.EnumerateArray()
+            .Select(e => (e.GetProperty("id").GetInt32(), e.GetProperty("name").GetString() ?? ""))
+            .Where(x => x.Item2.Length > 0).OrderBy(x => x.Item2, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>用 token 攞金鑰，揀最快嘅伺服器（指定國家或者自動），砌一個 WireGuard 設定。</summary>
+    public static async Task<(string Conf, string Server)> NordConfAsync(string token, int country, CancellationToken ct)
+    {
+        token = token.Trim();
+        if (token.Length == 0) throw new VpnException(Lang.T("未填 NordVPN token"));
+        using var h = NordHttp();
+        string key;
+        using (var req = new HttpRequestMessage(HttpMethod.Get, NordApi + "users/services/credentials"))
+        {
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("token:" + token)));
+            using var r = await h.SendAsync(req, ct);
+            if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest or HttpStatusCode.Forbidden)
+                throw new VpnException(Lang.T("NordVPN token 唔啱或者過咗期，請喺 Nord 帳戶網站產生一個新嘅"));
+            r.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
+            key = doc.RootElement.TryGetProperty("nordlynx_private_key", out var k) ? k.GetString() ?? "" : "";
+            if (key.Length == 0) throw new VpnException(Lang.T("NordVPN 帳戶冇 NordLynx 金鑰（訂閱可能已過期）"));
+        }
+        string url = NordApi + "servers/recommendations?filters%5Bservers_technologies%5D%5Bidentifier%5D=wireguard_udp&limit=1" +
+                     (country > 0 ? "&filters%5Bcountry_id%5D=" + country : "");
+        using var sdoc = JsonDocument.Parse(await h.GetStringAsync(url, ct));
+        var srv = sdoc.RootElement.EnumerateArray().FirstOrDefault();
+        if (srv.ValueKind != JsonValueKind.Object) throw new VpnException(Lang.T("呢個國家暫時冇 NordVPN 伺服器"));
+        string host = srv.GetProperty("hostname").GetString() ?? "", ip = srv.GetProperty("station").GetString() ?? "";
+        string pub = srv.GetProperty("technologies").EnumerateArray()
+            .Where(t => t.GetProperty("identifier").GetString() == "wireguard_udp")
+            .SelectMany(t => t.GetProperty("metadata").EnumerateArray())
+            .Where(m => m.GetProperty("name").GetString() == "public_key")
+            .Select(m => m.GetProperty("value").GetString() ?? "").FirstOrDefault() ?? "";
+        if (ip.Length == 0 || pub.Length == 0) throw new VpnException(Lang.T("NordVPN 伺服器資料唔齊，請再試"));
+        string where = "";
+        try { where = srv.GetProperty("locations")[0].GetProperty("country").GetProperty("name").GetString() ?? ""; } catch { }
+        string conf = string.Join("\n", new[]
+        {
+            "[Interface]", "PrivateKey = " + key, "Address = 10.5.0.2/32", "DNS = 103.86.96.100, 103.86.99.100", "",
+            "[Peer]", "PublicKey = " + pub, "AllowedIPs = 0.0.0.0/0", "Endpoint = " + ip + ":51820", "PersistentKeepalive = 25", "",
+        });
+        // 顯示名：好似 NordVPN app 咁「Taiwan #123」
+        var num = System.Text.RegularExpressions.Regex.Match(host, @"^[a-z-]+(\d+)");
+        string label = where.Length > 0 && num.Success ? where + " #" + num.Groups[1].Value : host;
+        return (conf, label);
+    }
 
     // ---------------- 啟動 ----------------
     private static TcpListener? _listener;
@@ -143,7 +235,7 @@ internal static class Vpn
         Environment.SetEnvironmentVariable("NO_PROXY", "localhost,127.0.0.1,::1,.local,.localhost,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16");
         _ = Task.Run(() => AcceptLoop(_listener));
         if (problem != null) { State = VpnState.Failed; Error = problem; }
-        else if (c.Mode == VpnMode.WireGuard) StartWg();
+        else if (IsWg(c)) StartWg();
         Application.ApplicationExit += (_, _) => Stop();
         _ = Task.Run(async () => { await Task.Delay(1500); await CheckAsync(); });
         _timer = new System.Threading.Timer(_ => _ = CheckAsync(), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
@@ -214,8 +306,9 @@ internal static class Vpn
         try
         {
             using var h = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            var (ip, where) = await LookupAsync(h);
+            var (ip, where, loc) = await LookupFullAsync(h);
             Ip = ip; Where = where; Error = "";
+            if (loc != null) Loc = loc;
             State = VpnState.Connected;
         }
         catch (Exception ex)
@@ -229,12 +322,78 @@ internal static class Vpn
 
     public static async Task<(string Ip, string Where)> LookupAsync(HttpClient h)
     {
+        var (ip, where, _) = await LookupFullAsync(h);
+        return (ip, where);
+    }
+
+    /// <summary>經 VPN 出去嘅 IP、地區，同埋大約位置（緯度、經度）。</summary>
+    public static async Task<(string Ip, string Where, (double Lat, double Lon)? Loc)> LookupFullAsync(HttpClient h)
+    {
         h.DefaultRequestHeaders.UserAgent.ParseAdd(Program.FileName);
         using var doc = JsonDocument.Parse(await h.GetStringAsync("https://ipinfo.io/json"));
         var j = doc.RootElement;
         string S(string k) => j.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
         string where = string.Join(" · ", new[] { S("country"), S("city") }.Where(x => x.Length > 0));
-        return (S("ip"), where);
+        (double, double)? loc = null;
+        var parts = S("loc").Split(',');
+        if (parts.Length == 2 && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var la)
+            && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lo))
+            loc = (la, lo);
+        return (S("ip"), where, loc);
+    }
+
+    // ---------------- 虛擬定位（內置網頁）----------------
+    private static (double Lat, double Lon)? _loc;
+    /// <summary>VPN 出口嘅大約位置；未知 = null。</summary>
+    public static (double Lat, double Lon)? Loc
+    {
+        get => _loc;
+        private set { _loc = value; try { LocKnown?.Invoke(); } catch { } }
+    }
+    private static event Action? LocKnown;
+
+    /// <summary>開一個 WebView2，順手加虛擬定位（所有內置網頁都經呢度開）。</summary>
+    public static async Task<CoreWebView2Controller> ControllerAsync(CoreWebView2Environment env, IntPtr hwnd)
+    {
+        var ctl = await env.CreateCoreWebView2ControllerAsync(hwnd);
+        try { AttachLocation(ctl.CoreWebView2); } catch (Exception ex) { AppPaths.LogError("虛擬定位", ex); }
+        return ctl;
+    }
+
+    /// <summary>開咗 VPN 同虛擬定位：網頁問位置（navigator.geolocation）就答 VPN 所在地，唔會攞你真實位置。</summary>
+    private static void AttachLocation(CoreWebView2 core)
+    {
+        if (!Running || !Config.FakeLocation) return;
+        var ui = SynchronizationContext.Current;
+        bool done = false;
+        void Add()
+        {
+            if (done || Loc is not { } l) return;
+            done = true;
+            _ = core.AddScriptToExecuteOnDocumentCreatedAsync(LocationScript(l.Lat, l.Lon));
+        }
+        if (Loc != null) { Add(); return; }
+        // 位置未知（啱啱開程式）：知道咗先加（之後開嘅頁面生效）
+        Action? h = null;
+        h = () =>
+        {
+            LocKnown -= h;
+            if (ui != null) ui.Post(_ => { try { Add(); } catch { } }, null);
+        };
+        LocKnown += h;
+    }
+
+    private static string LocationScript(double lat, double lon)
+    {
+        string la = lat.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture), lo = lon.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+        return "(() => { try {" +
+               "const c = { latitude: " + la + ", longitude: " + lo + ", accuracy: 1000, altitude: null, altitudeAccuracy: null, heading: null, speed: null };" +
+               "const pos = () => ({ coords: c, timestamp: Date.now() }); let n = 0;" +
+               "const g = { getCurrentPosition(ok) { setTimeout(() => ok && ok(pos()), 20); }, watchPosition(ok) { setTimeout(() => ok && ok(pos()), 20); return ++n; }, clearWatch() {} };" +
+               "Object.defineProperty(Navigator.prototype, 'geolocation', { get: () => g, configurable: true });" +
+               "if (navigator.permissions && navigator.permissions.query) { const q = navigator.permissions.query.bind(navigator.permissions);" +
+               "navigator.permissions.query = (d) => d && d.name === 'geolocation' ? Promise.resolve({ state: 'granted', onchange: null }) : q(d); }" +
+               "} catch (e) {} })();";
     }
 
     public static string Short(Exception ex)
@@ -256,11 +415,11 @@ internal static class Vpn
         try
         {
             WebProxy proxy;
-            if (c.Mode == VpnMode.WireGuard)
+            if (IsWg(c))
             {
                 if (!WgReady) throw new VpnException(Lang.T("未安裝 WireGuard 元件"));
                 int port = FreePort();
-                (temp, confPath) = LaunchWg(Unprotect(c.WgConf), port, null);
+                (temp, confPath) = LaunchWg(WgText(c), port, null);
                 proxy = new WebProxy($"socks5://127.0.0.1:{port}");
                 await Task.Delay(800, ct);
             }
@@ -461,7 +620,7 @@ internal static class Vpn
         try
         {
             if (_wgPort == 0) _wgPort = FreePort();
-            (_wg, _) = LaunchWg(Unprotect(Config.WgConf), _wgPort, OnWgExit);
+            (_wg, _) = LaunchWg(WgText(Config), _wgPort, OnWgExit);
         }
         catch (Exception ex)
         {
@@ -644,7 +803,7 @@ internal static class Vpn
         try
         {
             if (Problem(c) != null) throw new VpnException(Error);
-            if (c.Mode == VpnMode.WireGuard)
+            if (IsWg(c))
             {
                 // wireproxy 啱啱開 / 重新開緊：等多陣（最多大約 10 秒）
                 for (int i = 0; ; i++)
@@ -770,7 +929,7 @@ internal static class VpnUi
         var card = new CardPanel
         {
             Title = "VPN",
-            Hint = Lang.T("開咗之後，成個工具箱嘅連線（內置網頁、下載、AI、郵件、更新，同埋佢開嘅工具）都經你嘅 VPN，你部電腦其他程式唔受影響。用 Surfshark、NordVPN 等提供嘅 WireGuard 設定檔或者 SOCKS5 代理，唔使開佢哋個 app。")
+            Hint = Lang.T("開咗之後，成個工具箱嘅連線（內置網頁、下載、AI、郵件、更新，同埋佢開嘅工具）都經你嘅 VPN，你部電腦其他程式唔受影響。NordVPN 貼一次 token 就可以一鍵連接；Surfshark 等用佢哋提供嘅 WireGuard 設定檔或者 SOCKS5 代理，唔使開佢哋個 app。")
         };
         var row = new FlowLayoutPanel { AutoSize = true, BackColor = Ui.Card, WrapContents = true };
         var status = Ui.Text_("", Ui.TextDim, Ui.F(9.75f), new Padding(0, Ui.S(9), Ui.S(14), 0));
@@ -810,11 +969,14 @@ internal static class VpnUi
 internal sealed class VpnDialog : Form
 {
     private readonly VpnConfig _c = Vpn.Config.Clone();
-    private readonly RadioButton _off, _wg, _socks;
-    private readonly Panel _wgPanel, _socksPanel;
+    private readonly RadioButton _off, _nord, _wg, _socks;
+    private readonly Panel _nordPanel, _wgPanel, _socksPanel;
+    private readonly TextBox _nordToken;
+    private readonly ComboBox _nordCountry = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private string _nordConf = "";
     private readonly Label _wgFile, _result;
     private readonly TextBox _host, _port, _user, _pass;
-    private readonly CheckBox _kill;
+    private readonly CheckBox _kill, _loc;
     private readonly FancyButton _import, _test, _save;
     private string _conf;
     private CancellationTokenSource? _cts;
@@ -848,6 +1010,33 @@ internal sealed class VpnDialog : Form
             return r;
         }
         _off = Radio(Lang.T("唔用 VPN"));
+        _nord = Radio(Lang.T("NordVPN（一鍵連接，有加密）"));
+
+        // ---- NordVPN ----
+        _nordConf = Vpn.Unprotect(_c.NordConf);
+        _nordPanel = new Panel { Bounds = new Rectangle(pad + Ui.S(24), y, cw - Ui.S(24), Ui.S(140)), BackColor = Ui.Card };
+        {
+            int nlw = Ui.S(96), nfw = _nordPanel.Width - nlw;
+            _nordPanel.Controls.Add(new Label { Text = "Access token", ForeColor = Ui.TextDim, BackColor = Ui.Card, AutoSize = false, Bounds = new Rectangle(0, Ui.S(8), nlw, Ui.S(22)) });
+            _nordToken = new TextBox { Text = Vpn.Unprotect(_c.NordToken), UseSystemPasswordChar = true };
+            _nordToken.TextChanged += (_, _) => _nordConf = "";
+            _nordPanel.Controls.Add(new InputHost(_nordToken, nfw) { Location = new Point(nlw, 0), Margin = new Padding(0) });
+            _nordPanel.Controls.Add(new Label { Text = Lang.T("國家"), ForeColor = Ui.TextDim, BackColor = Ui.Card, AutoSize = false, Bounds = new Rectangle(0, Ui.S(46), nlw, Ui.S(22)) });
+            _nordCountry.Items.Add(new NordOpt(0, Lang.T("自動（最快）")));
+            if (_c.NordCountry > 0) _nordCountry.Items.Add(new NordOpt(_c.NordCountry, _c.NordCountryName.Length > 0 ? _c.NordCountryName : "#" + _c.NordCountry));
+            _nordCountry.SelectedIndex = _nordCountry.Items.Count - 1;
+            _nordCountry.SelectedIndexChanged += (_, _) => _nordConf = "";
+            _nordPanel.Controls.Add(new InputHost(_nordCountry, Ui.S(240)) { Location = new Point(nlw, Ui.S(38)), Margin = new Padding(0) });
+            var help = new Label
+            {
+                Text = Lang.T("喺 Nord 帳戶網站「NordVPN → 手動設定 → 產生新 token」攞一次 token 貼入嚟；揀國家之後撳「儲存並重新開啟」，會自動揀最快嘅伺服器。"),
+                ForeColor = Ui.TextFaint, Font = Ui.F(8.75f), AutoSize = false, Bounds = new Rectangle(0, Ui.S(78), _nordPanel.Width, Ui.S(38)), BackColor = Ui.Card
+            };
+            var link = new Label { Text = Lang.T("打開 Nord 帳戶網站 ↗"), ForeColor = Ui.Accent, BackColor = Ui.Card, Font = Ui.F(8.75f), AutoSize = true, Cursor = Cursors.Hand, Location = new Point(0, Ui.S(118)) };
+            link.Click += (_, _) => { try { Process.Start(new ProcessStartInfo(Vpn.NordTokenPage) { UseShellExecute = true }); } catch { } };
+            _nordPanel.Controls.AddRange(new Control[] { help, link });
+        }
+        Controls.Add(_nordPanel); y += _nordPanel.Height + Ui.S(4);
         _wg = Radio(Lang.T("WireGuard 設定檔（建議：有加密）"));
 
         // ---- WireGuard ----
@@ -858,7 +1047,7 @@ internal sealed class VpnDialog : Form
         _wgFile = new Label { AutoSize = false, Bounds = new Rectangle(_import.Right + Ui.S(10), Ui.S(7), _wgPanel.Width - _import.Right - Ui.S(10), Ui.S(22)), ForeColor = Ui.TextDim, BackColor = Ui.Card, AutoEllipsis = true };
         var wgHelp = new Label
         {
-            Text = Lang.T("Surfshark：網頁「VPN → 手動設定 → 桌面或手機 → WireGuard」產生金鑰，揀地區再下載設定檔。NordVPN 官方冇提供 WireGuard 檔，建議用 SOCKS5。"),
+            Text = Lang.T("Surfshark：網頁「VPN → 手動設定 → 桌面或手機 → WireGuard」產生金鑰，揀地區再下載設定檔。NordVPN 用上面嘅一鍵連接。"),
             ForeColor = Ui.TextFaint, Font = Ui.F(8.75f), AutoSize = false, Bounds = new Rectangle(0, Ui.S(40), _wgPanel.Width, Ui.S(52)), BackColor = Ui.Card
         };
         _wgPanel.Controls.AddRange(new Control[] { _import, _wgFile, wgHelp });
@@ -891,7 +1080,9 @@ internal sealed class VpnDialog : Form
         Controls.Add(socksHelp); y += Ui.S(42);
 
         _kill = new CheckBox { Text = Lang.T("斷線保護：VPN 唔通就封鎖所有連線（唔會漏真實 IP）"), Checked = _c.KillSwitch, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = false, Bounds = new Rectangle(pad, y, cw, Ui.S(26)) };
-        Controls.Add(_kill); y += Ui.S(32);
+        Controls.Add(_kill); y += Ui.S(30);
+        _loc = new CheckBox { Text = Lang.T("虛擬定位：內置網頁問位置時，答 VPN 所在地（唔會用你真實位置）"), Checked = _c.FakeLocation, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = false, Bounds = new Rectangle(pad, y, cw, Ui.S(26)) };
+        Controls.Add(_loc); y += Ui.S(32);
         _result = Lbl("", Ui.TextDim, Ui.F(9f), Ui.S(40));
         y += Ui.S(4);
 
@@ -909,21 +1100,68 @@ internal sealed class VpnDialog : Form
         CancelButton = cancel;
         ClientSize = new Size(W, y + Ui.S(32) + pad);
 
-        (_c.Mode switch { VpnMode.WireGuard => _wg, VpnMode.Socks5 => _socks, _ => _off }).Checked = true;
-        foreach (var r in new[] { _off, _wg, _socks }) r.CheckedChanged += (_, _) => Sync();
+        (_c.Mode switch { VpnMode.WireGuard => _wg, VpnMode.Socks5 => _socks, VpnMode.Nord => _nord, _ => _off }).Checked = true;
+        foreach (var r in new[] { _off, _nord, _wg, _socks }) r.CheckedChanged += (_, _) => Sync();
+        HandleCreated += async (_, _) => await LoadCountriesAsync();
         Sync();
         ShowConfName();
         HandleCreated += (_, _) => DarkTheme.DarkTitleBar(this);
         FormClosed += (_, _) => _cts?.Cancel();
     }
 
-    private VpnMode Mode => _wg.Checked ? VpnMode.WireGuard : _socks.Checked ? VpnMode.Socks5 : VpnMode.Off;
+    private VpnMode Mode => _nord.Checked ? VpnMode.Nord : _wg.Checked ? VpnMode.WireGuard : _socks.Checked ? VpnMode.Socks5 : VpnMode.Off;
+
+    private sealed record NordOpt(int Id, string Name) { public override string ToString() => Name; }
+
+    /// <summary>NordVPN 國家清單（唔使 token）。</summary>
+    private async Task LoadCountriesAsync()
+    {
+        try
+        {
+            var list = await Vpn.NordCountriesAsync(CancellationToken.None);
+            if (IsDisposed || list.Count == 0) return;
+            int keep = (_nordCountry.SelectedItem as NordOpt)?.Id ?? 0;
+            _nordCountry.BeginUpdate();
+            _nordCountry.Items.Clear();
+            _nordCountry.Items.Add(new NordOpt(0, Lang.T("自動（最快）")));
+            foreach (var (id, name) in list) _nordCountry.Items.Add(new NordOpt(id, name));
+            _nordCountry.SelectedItem = _nordCountry.Items.Cast<NordOpt>().FirstOrDefault(o => o.Id == keep) ?? _nordCountry.Items[0];
+            _nordCountry.EndUpdate();
+            _nordConf = Vpn.Unprotect(_c.NordConf);   // 揀返原本嘅國家唔算改咗
+        }
+        catch (Exception ex) { AppPaths.LogError("NordVPN 國家", ex); }
+    }
+
+    /// <summary>NordVPN：用 token 攞金鑰同揀伺服器（未攞或者改過 token / 國家先要攞）。</summary>
+    private async Task<bool> PrepareNordAsync()
+    {
+        if (Mode != VpnMode.Nord || _nordConf.Length > 0) return true;
+        _result.Text = Lang.T("連緊 NordVPN，揀緊最快嘅伺服器…"); _result.ForeColor = Ui.TextDim;
+        try
+        {
+            var opt = _nordCountry.SelectedItem as NordOpt ?? new NordOpt(0, "");
+            var (conf, server) = await Vpn.NordConfAsync(_nordToken.Text, opt.Id, CancellationToken.None);
+            if (IsDisposed) return false;
+            _nordConf = conf;
+            _c.NordServer = server;
+            _c.NordCountry = opt.Id;
+            _c.NordCountryName = opt.Id > 0 ? opt.Name : "";
+            _result.Text = Lang.T("伺服器：") + server;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed) { _result.Text = Vpn.Short(ex); _result.ForeColor = Ui.Danger; }
+            return false;
+        }
+    }
 
     private void Sync()
     {
+        _nordPanel.Enabled = _nord.Checked;
         _wgPanel.Enabled = _wg.Checked;
         _socksPanel.Enabled = _socks.Checked;
-        _kill.Enabled = !_off.Checked;
+        _kill.Enabled = _loc.Enabled = !_off.Checked;
         _test.Enabled = !_off.Checked;
         _result.Text = "";
     }
@@ -963,7 +1201,10 @@ internal sealed class VpnDialog : Form
     {
         _c.Mode = Mode;
         _c.KillSwitch = _kill.Checked;
+        _c.FakeLocation = _loc.Checked;
         _c.WgConf = Vpn.Protect(_conf);
+        _c.NordToken = Vpn.Protect(_nordToken.Text.Trim());
+        _c.NordConf = Vpn.Protect(_nordConf);
         _c.Host = _host.Text.Trim();
         _c.User = _user.Text.Trim();
         _c.Pass = Vpn.Protect(_pass.Text);
@@ -975,7 +1216,7 @@ internal sealed class VpnDialog : Form
     /// <summary>WireGuard 元件未裝就問一問再下載。</summary>
     private async Task<bool> EnsureWgAsync()
     {
-        if (Mode != VpnMode.WireGuard || Vpn.WgReady) return true;
+        if (!(Mode is VpnMode.WireGuard or VpnMode.Nord) || Vpn.WgReady) return true;
         if (MessageBox.Show(this, Lang.T("WireGuard 要下載一個細元件（wireproxy，開源，約 4 MB）。而家下載？"), Program.AppName,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
         _cts = new CancellationTokenSource();
@@ -997,10 +1238,11 @@ internal sealed class VpnDialog : Form
 
     private async Task TestAsync()
     {
-        if (Collect() is { } p) { _result.Text = p; _result.ForeColor = Ui.Danger; return; }
         _test.Enabled = _save.Enabled = false;
         try
         {
+            if (!await PrepareNordAsync()) return;
+            if (Collect() is { } p) { _result.Text = p; _result.ForeColor = Ui.Danger; return; }
             if (!await EnsureWgAsync()) return;
             _result.Text = Lang.T("測試緊…"); _result.ForeColor = Ui.TextDim;
             _cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -1023,9 +1265,11 @@ internal sealed class VpnDialog : Form
 
     private async void SaveAndRestart()
     {
-        if (Mode != VpnMode.Off && Collect() is { } p) { _result.Text = p; _result.ForeColor = Ui.Danger; return; }
-        if (Mode == VpnMode.Off) Collect();
         _save.Enabled = false;
+        if (!await PrepareNordAsync()) { if (!IsDisposed) _save.Enabled = true; return; }
+        if (IsDisposed) return;
+        if (Mode != VpnMode.Off && Collect() is { } p) { _result.Text = p; _result.ForeColor = Ui.Danger; _save.Enabled = true; return; }
+        if (Mode == VpnMode.Off) Collect();
         bool ok = await EnsureWgAsync();
         if (IsDisposed) return;
         _save.Enabled = true;

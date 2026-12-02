@@ -312,7 +312,7 @@ internal sealed class PluginWeb
     {
         var w = new PluginWeb { _m = m, _host = host, Log = log };
         var env = await Env();
-        w._ctl = await env.CreateCoreWebView2ControllerAsync(host.Handle);
+        w._ctl = await MultiTool.Net.Vpn.ControllerAsync(env, host.Handle);
         w._ctl.DefaultBackgroundColor = UI.Ui.Bg;
         w._ctl.Bounds = host.ClientRectangle;
         host.Resize += (_, _) => { try { w._ctl.Bounds = host.ClientRectangle; } catch { } };

@@ -1620,7 +1620,25 @@ internal sealed class TitleBar : Control
         Dock = DockStyle.Top;
         Height = Ui.S(34);
         form.Resize += (_, _) => Invalidate();
+        // VPN 狀態（右上角「連線至：…」）
+        Action onVpn = () => { try { if (IsHandleCreated) BeginInvoke(Invalidate); } catch { } };
+        MultiTool.Net.Vpn.Changed += onVpn;
+        Disposed += (_, _) => MultiTool.Net.Vpn.Changed -= onVpn;
     }
+
+    /// <summary>VPN 狀態字（冇開 VPN = 空）同顏色。</summary>
+    private static (string Text, Color Color) VpnText()
+    {
+        if (!MultiTool.Net.Vpn.Running) return ("", Color.Empty);
+        return MultiTool.Net.Vpn.State switch
+        {
+            MultiTool.Net.VpnState.Connected => (Lang.T("連線至：") + MultiTool.Net.Vpn.Destination, Ui.Success),
+            MultiTool.Net.VpnState.Failed => (Lang.T("VPN 未連接"), Ui.Danger),
+            _ => (Lang.T("VPN 連緊…"), Ui.TextDim),
+        };
+    }
+
+    private Rectangle _vpnRect;
 
     private int BtnW => Ui.S(46);
     private Rectangle Btn(int i) => new(Width - BtnW * (3 - i), 0, BtnW, Height);
@@ -1628,6 +1646,7 @@ internal sealed class TitleBar : Control
     private int HitButton(Point p)
     {
         for (int i = 0; i < 3; i++) if (Btn(i).Contains(p)) return i;
+        if (!_vpnRect.IsEmpty && _vpnRect.Contains(p)) return 3;
         return -1;
     }
 
@@ -1639,6 +1658,27 @@ internal sealed class TitleBar : Control
         var g = e.Graphics;
         Ui.Clear(g, this, Ui.Bg);
         using (var side = new SolidBrush(Ui.Panel)) g.FillRectangle(side, 0, 0, _sidebarW, Height);
+
+        // 最小化掣左邊：VPN 連線至邊度（撳落去打開 VPN 設定）
+        var (vt, vc) = VpnText();
+        _vpnRect = Rectangle.Empty;
+        if (vt.Length > 0)
+        {
+            var f = Ui.F(9f);
+            int tw = TextRenderer.MeasureText(g, vt, f, Size.Empty, TextFormatFlags.NoPadding).Width;
+            int dot = Ui.S(7), padX = Ui.S(10), h = Ui.S(24);
+            int w = padX + dot + Ui.S(6) + tw + padX;
+            _vpnRect = new Rectangle(Btn(0).X - Ui.S(10) - w, (Height - h) / 2, w, h);
+            Ui.Smooth(g);
+            using (var pp = Ui.Round(_vpnRect, Ui.S(12f)))
+            {
+                using (var pb = new SolidBrush(_hover == 3 ? Ui.CardHi : Ui.Mix(Ui.Bg, vc, 0.12f))) g.FillPath(pb, pp);
+                using (var pen = new Pen(Ui.Alpha(vc, 110), 1f)) g.DrawPath(pen, pp);
+            }
+            using (var db = new SolidBrush(vc)) g.FillEllipse(db, _vpnRect.X + padX, _vpnRect.Y + (h - dot) / 2, dot, dot);
+            TextRenderer.DrawText(g, vt, f, new Rectangle(_vpnRect.X + padX + dot + Ui.S(6), _vpnRect.Y, tw + Ui.S(4), h), Ui.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        }
 
         for (int i = 0; i < 3; i++)
         {
@@ -1682,7 +1722,7 @@ internal sealed class TitleBar : Control
         base.OnMouseMove(e);
         int h = HitButton(e.Location);
         if (h != _hover) { _hover = h; Invalidate(); }
-        Cursor = h < 0 && e.Y < TopGrip ? Cursors.SizeNS : Cursors.Default;
+        Cursor = h == 3 ? Cursors.Hand : h < 0 && e.Y < TopGrip ? Cursors.SizeNS : Cursors.Default;
     }
 
     protected override void OnMouseLeave(EventArgs e)
@@ -1722,6 +1762,7 @@ internal sealed class TitleBar : Control
             case 0: _form.WindowState = FormWindowState.Minimized; break;
             case 1: ToggleMax(); break;
             case 2: _form.Close(); break;
+            case 3: { using var d = new MultiTool.Net.VpnDialog(); d.ShowDialog(_form); Invalidate(); break; }
         }
     }
 

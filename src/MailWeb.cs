@@ -90,7 +90,7 @@ internal sealed class Wv2Host
         string data = Path.Combine(MailStore.Dir, "webview");
         Directory.CreateDirectory(data);
         h._env = await CoreWebView2Environment.CreateAsync(null, data, MultiTool.Net.Vpn.WvOptions());
-        h._ctl = await h._env.CreateCoreWebView2ControllerAsync(host.Handle);
+        h._ctl = await MultiTool.Net.Vpn.ControllerAsync(h._env, host.Handle);
         h._ctl.DefaultBackgroundColor = Color.White;
         h._ctl.Bounds = host.ClientRectangle;
         host.Resize += (_, _) => { try { h._ctl.Bounds = host.ClientRectangle; } catch { } };

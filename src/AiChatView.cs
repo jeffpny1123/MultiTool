@@ -426,7 +426,7 @@ internal sealed class ChatWeb
         string data = Path.Combine(AppPaths.Data, "webview", "ai");
         Directory.CreateDirectory(data);
         var env = await CoreWebView2Environment.CreateAsync(null, data, MultiTool.Net.Vpn.WvOptions());
-        w._ctl = await env.CreateCoreWebView2ControllerAsync(host.Handle);
+        w._ctl = await MultiTool.Net.Vpn.ControllerAsync(env, host.Handle);
         var ctl = w._ctl;
         ctl.DefaultBackgroundColor = Ui.Bg;
         try { ctl.AllowExternalDrop = true; } catch { }
