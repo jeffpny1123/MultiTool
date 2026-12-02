@@ -442,8 +442,8 @@ Interface languages / 介面語言：Traditional Chinese, Simplified Chinese, En
   **新增：AI 分工**——「AI 分工」讓主管 AI 將工作分配給不同角色（文書、程式、圖片、影片、資料搜集、翻譯、內容審查），每個角色可設定所用的 AI 及模型；開啟內容審查後，每次回覆最後都會經過審查。
 - **New: Scheduled AI tasks** — run a prompt once, hourly, daily or weekly.
   **新增：AI 排程**——設定問題在指定時間執行一次，或每小時／每日／每星期執行。
-- **New: built-in VPN** — connect with WireGuard (e.g. Surfshark, NordVPN configs) or SOCKS5 so all of Rabi Toolkit's connections go through the VPN, with an optional kill switch.
-  **新增：內置 VPN**——以 WireGuard（例如 Surfshark、NordVPN 設定檔）或 SOCKS5 連線，令拉比工具箱的所有連線經 VPN 傳送，可選用斷線保護。
+- **New: built-in VPN** — send all of Rabi Toolkit's connections through a VPN, with an optional kill switch. NordVPN connects in one click (paste an access token once, pick a country); Surfshark and others use a WireGuard config file or SOCKS5. The top right of the window shows where you're connected, e.g. "Connected to: Taiwan #123". Virtual location (on by default) gives built-in web pages the VPN location instead of your real one.
+  **新增：內置 VPN**——令拉比工具箱的所有連線經 VPN 傳送，可選用斷線保護。NordVPN 可一鍵連接（貼上一次 access token，選擇國家）；Surfshark 等可使用 WireGuard 設定檔或 SOCKS5。視窗右上角會顯示連線位置，例如「連線至：Taiwan #123」。虛擬定位（預設開啟）令內建網頁取得 VPN 所在地而非你的真實位置。
 - **New: Web Builder** — build a web page without code on a 12-column snap grid, with section templates, a phone view and Vite + React project export.
   **新增：網頁工具**——在 12 欄對齊格線上不用寫程式製作網頁，附區塊範本、手機版檢視及匯出 Vite + React 專案。
 - **Improved: Email AI watch** — catches up on mail received while the app was closed, stricter matching, and the tray icon is always on.
