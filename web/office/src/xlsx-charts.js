@@ -5,7 +5,8 @@ import JSZip from 'jszip';
 const NS_C = 'http://schemas.openxmlformats.org/drawingml/2006/chart', NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', NS_XDR = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
 const CT_DRAWING = 'application/vnd.openxmlformats-officedocument.drawing+xml', CT_CHART = 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml';
-const REL_DRAWING = NS_R + '/drawing', REL_CHART = NS_R + '/chart';
+const REL_DRAWING = NS_R + '/drawing', REL_CHART = NS_R + '/chart', REL_IMAGE = NS_R + '/image';
+const IMG_CT = { png: 'image/png', jpeg: 'image/jpeg', jpg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', tiff: 'image/tiff', tif: 'image/tiff', emf: 'image/x-emf', wmf: 'image/x-wmf', svg: 'image/svg+xml' };
 export const EMU = 9525;   // 每像素
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** 'Sheet 1'!$A$1:$B$3 */
@@ -53,31 +54,46 @@ async function sheetPaths(zip) {
 }
 const relsOf = p => p.replace(/([^/]+)$/, '_rels/$1.rels');
 /**
- * 將圖表寫入 ExcelJS 出嘅 xlsx。bySheet = { 工作表名: [{ anchor: {col, row, dx, dy, w, h}（像素）, chart: chartXml 嘅輸入 }] }
+ * 將圖表同圖片寫入 ExcelJS 出嘅 xlsx。
+ * bySheet = { 工作表名: [{ anchor: {col, row, dx, dy, w, h}（像素）, chart: chartXml 嘅輸入 }] }
+ * images  = { 工作表名: [{ anchor, bytes: Uint8Array, ext: 'png' }] }
  */
-export async function addCharts(bytes, bySheet) {
-  if (!Object.values(bySheet).some(a => a && a.length)) return bytes;
+export async function addCharts(bytes, bySheet, images = {}) {
+  if (!Object.values(bySheet).some(a => a && a.length) && !Object.values(images).some(a => a && a.length)) return bytes;
   const zip = await JSZip.loadAsync(bytes), sheets = await sheetPaths(zip);
   const ct = xml(await zip.file('[Content_Types].xml').async('string'));
   const override = (part, type) => { const o = ct.createElementNS(ct.documentElement.namespaceURI, 'Override'); o.setAttribute('PartName', '/' + part); o.setAttribute('ContentType', type); ct.documentElement.appendChild(o); };
-  let nd = 1, nc = 1;
+  const defaults = new Set([...ct.documentElement.children].filter(c => c.localName === 'Default').map(c => (c.getAttribute('Extension') || '').toLowerCase()));
+  const addDefault = ext => { if (defaults.has(ext) || !IMG_CT[ext]) return; defaults.add(ext); const d = ct.createElementNS(ct.documentElement.namespaceURI, 'Default'); d.setAttribute('Extension', ext); d.setAttribute('ContentType', IMG_CT[ext]); ct.documentElement.insertBefore(d, ct.documentElement.firstChild); };
+  let nd = 1, nc = 1, nm = 1;
   while (zip.file(`xl/drawings/drawing${nd}.xml`)) nd++;
   while (zip.file(`xl/charts/chart${nc}.xml`)) nc++;
+  const from = a => `<xdr:from><xdr:col>${a.col}</xdr:col><xdr:colOff>${Math.round(a.dx * EMU)}</xdr:colOff><xdr:row>${a.row}</xdr:row><xdr:rowOff>${Math.round(a.dy * EMU)}</xdr:rowOff></xdr:from><xdr:ext cx="${Math.round(a.w * EMU)}" cy="${Math.round(a.h * EMU)}"/>`;
   for (const sh of sheets) {
-    const list = bySheet[sh.name]; if (!list || !list.length) continue;
+    const list = bySheet[sh.name] || [], pics = images[sh.name] || []; if (!list.length && !pics.length) continue;
     const sdoc = xml(await zip.file(sh.path).async('string')), root = sdoc.documentElement;
-    if (root.getElementsByTagName('drawing').length) continue;   // 已經有 drawing（例如圖片）：唔掂，費事整壞
+    if (root.getElementsByTagName('drawing').length) continue;   // 已經有 drawing：唔掂，費事整壞
     const dpath = `xl/drawings/drawing${nd++}.xml`;
-    let anchors = '', drels = '';
-    list.forEach((it, i) => {
-      const cpath = `xl/charts/chart${nc++}.xml`, a = it.anchor;
+    let anchors = '', drels = '', rid = 0, sid = 1;
+    for (const it of list) {
+      const cpath = `xl/charts/chart${nc++}.xml`, a = it.anchor, r = 'rId' + (++rid), id = ++sid;
       zip.file(cpath, chartXml(it.chart)); override(cpath, CT_CHART);
-      drels += `<Relationship Id="rId${i + 1}" Type="${REL_CHART}" Target="../charts/${cpath.split('/').pop()}"/>`;
-      anchors += `<xdr:oneCellAnchor><xdr:from><xdr:col>${a.col}</xdr:col><xdr:colOff>${Math.round(a.dx * EMU)}</xdr:colOff><xdr:row>${a.row}</xdr:row><xdr:rowOff>${Math.round(a.dy * EMU)}</xdr:rowOff></xdr:from><xdr:ext cx="${Math.round(a.w * EMU)}" cy="${Math.round(a.h * EMU)}"/>` +
-        `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Chart ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>` +
-        `<a:graphic><a:graphicData uri="${NS_C}"><c:chart xmlns:c="${NS_C}" xmlns:r="${NS_R}" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>`;
-    });
-    zip.file(dpath, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="${NS_XDR}" xmlns:a="${NS_A}">${anchors}</xdr:wsDr>`);
+      drels += `<Relationship Id="${r}" Type="${REL_CHART}" Target="../charts/${cpath.split('/').pop()}"/>`;
+      anchors += `<xdr:oneCellAnchor>${from(a)}` +
+        `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${id}" name="Chart ${id}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>` +
+        `<a:graphic><a:graphicData uri="${NS_C}"><c:chart xmlns:c="${NS_C}" xmlns:r="${NS_R}" r:id="${r}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>`;
+    }
+    for (const it of pics) {
+      const ext = (IMG_CT[it.ext] ? it.ext : 'png'); let mpath;
+      do mpath = `xl/media/image${nm++}.${ext}`; while (zip.file(mpath));
+      zip.file(mpath, it.bytes); addDefault(ext);
+      const a = it.anchor, r = 'rId' + (++rid), id = ++sid;
+      drels += `<Relationship Id="${r}" Type="${REL_IMAGE}" Target="../media/${mpath.split('/').pop()}"/>`;
+      anchors += `<xdr:oneCellAnchor>${from(a)}<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="Picture ${id}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>` +
+        `<xdr:blipFill><a:blip r:embed="${r}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
+        `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${Math.round(a.w * EMU)}" cy="${Math.round(a.h * EMU)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;
+    }
+    zip.file(dpath, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="${NS_XDR}" xmlns:a="${NS_A}" xmlns:r="${NS_R}">${anchors}</xdr:wsDr>`);
     zip.file(relsOf(dpath), `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${drels}</Relationships>`);
     override(dpath, CT_DRAWING);
     // 工作表 → drawing 關係
@@ -146,6 +162,40 @@ function parseChart(doc) {
   const tt = g1(doc, 'title'), title = tt ? g(tt, 't').map(x => x.textContent).join('') : '';
   return { type, title, series };
 }
+/** 讀檔案入面嘅圖片（工作表上浮住嘅圖片）。回傳 { images: [{ sheet, anchor, bytes, ext }], unsupported: 有冇讀唔到嘅圖片（例如儲存格內圖片）} */
+export async function readImages(buffer) {
+  const out = { images: [], unsupported: false };
+  let zip; try { zip = await JSZip.loadAsync(buffer); } catch (e) { return out; }
+  if (!Object.keys(zip.files).some(p => p.startsWith('xl/media/'))) return out;
+  if (Object.keys(zip.files).some(p => p.startsWith('xl/richData/'))) out.unsupported = true;   // 「放喺儲存格內」嘅圖片
+  try {
+    const pos = n => n ? { col: +g1(n, 'col').textContent, row: +g1(n, 'row').textContent, dx: +g1(n, 'colOff').textContent / EMU, dy: +g1(n, 'rowOff').textContent / EMU } : null;
+    for (const sh of await sheetPaths(zip)) {
+      const rels = await relMap(zip, sh.path), dr = Object.values(rels).find(r => r.type === REL_DRAWING);
+      if (!dr || !zip.file(dr.target)) continue;
+      const ddoc = xml(await zip.file(dr.target).async('string')), drels = await relMap(zip, dr.target);
+      for (const an of ddoc.documentElement.children) {
+        const pic = child(an, 'pic'); if (!pic) continue;
+        const blip = g1(pic, 'blip'), rid = blip && (blip.getAttributeNS(NS_R, 'embed') || blip.getAttribute('r:embed')), rel = rid && drels[rid];
+        const f = rel && zip.file(rel.target); if (!f) { out.unsupported = true; continue; }
+        const ext = (rel.target.split('.').pop() || 'png').toLowerCase();
+        if (!/^(png|jpe?g|gif|bmp|webp|svg)$/.test(ext)) { out.unsupported = true; continue; }   // EMF / WMF：瀏覽器顯示唔到
+        let anchor;
+        if (an.localName === 'absoluteAnchor') {
+          const p = child(an, 'pos'), e = child(an, 'ext');
+          anchor = { abs: { x: +p.getAttribute('x') / EMU, y: +p.getAttribute('y') / EMU }, ext: { w: +e.getAttribute('cx') / EMU, h: +e.getAttribute('cy') / EMU } };
+        } else {
+          const e = child(an, 'ext') || g1(child(pic, 'spPr'), 'ext');
+          anchor = { from: pos(child(an, 'from')) || { col: 0, row: 0, dx: 0, dy: 0 }, to: pos(child(an, 'to')), ext: an.localName === 'oneCellAnchor' && e ? { w: +e.getAttribute('cx') / EMU, h: +e.getAttribute('cy') / EMU } : null };
+          if (!anchor.to && !anchor.ext && e) anchor.ext = { w: +e.getAttribute('cx') / EMU, h: +e.getAttribute('cy') / EMU };
+        }
+        out.images.push({ sheet: sh.name, anchor, bytes: await f.async('uint8array'), ext: ext === 'jpg' ? 'jpeg' : ext });
+      }
+    }
+  } catch (e) { console.error(e); out.unsupported = true; }
+  return out;
+}
+
 /** 讀檔案入面嘅圖表。回傳 { charts: [{ sheet, anchor: {from, to?, ext?}（EMU / 格）, type, title, series }], unsupported: 有冇讀唔到嘅圖表 } */
 export async function readCharts(buffer) {
   const out = { charts: [], unsupported: false };

@@ -103,7 +103,7 @@ internal static class OfficeLib
             ["sh_freeze"] = Lang.T("凍結"), ["sh_fz_none"] = Lang.T("取消凍結"), ["sh_fz_r1"] = Lang.T("1 列"), ["sh_fz_r2"] = Lang.T("2 列"), ["sh_fz_c1"] = Lang.T("1 欄"), ["sh_fz_c2"] = Lang.T("2 欄"),
             ["sh_grid"] = Lang.T("顯示格線"), ["sh_zoom"] = Lang.T("縮放"),
             ["sh_row_above"] = Lang.T("喺上面插入列"), ["sh_row_below"] = Lang.T("喺下面插入列"), ["sh_col_left"] = Lang.T("喺左邊插入欄"), ["sh_col_right"] = Lang.T("喺右邊插入欄"),
-            ["ch_insert"] = Lang.T("圖表"), ["ch_edit"] = Lang.T("編輯圖表"), ["ch_delete"] = Lang.T("刪除圖表"), ["ch_series"] = Lang.T("系列 {0}"),
+            ["ch_insert"] = Lang.T("圖表"), ["im_insert"] = Lang.T("圖片…"), ["im_delete"] = Lang.T("刪除圖片"), ["im_bad"] = Lang.T("呢個圖片格式唔支援（可以用 PNG、JPG、GIF、BMP、WebP）"), ["ch_edit"] = Lang.T("編輯圖表"), ["ch_delete"] = Lang.T("刪除圖表"), ["ch_series"] = Lang.T("系列 {0}"),
             ["ch_type"] = Lang.T("圖表類型"), ["ch_title"] = Lang.T("圖表標題"), ["ch_range"] = Lang.T("資料範圍"),
             ["ch_range_tip"] = Lang.T("例如 A1:C6。第一列有文字會當做系列名，第一欄有文字會當做分類。"),
             ["ch_range_keep"] = Lang.T("留空 = 保留原本嘅資料範圍。"),

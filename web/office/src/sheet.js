@@ -9,7 +9,7 @@ import '@univerjs/preset-sheets-find-replace/lib/index.css';
 import '@univerjs/preset-sheets-filter/lib/index.css';
 import '@univerjs/preset-sheets-sort/lib/index.css';
 import { xlsxToUniver, univerToXlsx, blankWorkbook, colName, colNum } from './xlsx.js';
-import { addCharts, readCharts, stripDrawings } from './xlsx-charts.js';
+import { addCharts, readCharts, readImages, stripDrawings } from './xlsx-charts.js';
 import * as charts from './charts.js';
 import { T, CFG, $, post, toast, busy, shell, initShell, buildMenubar, dialog, el } from './shell.js';
 import './shell.css';
@@ -39,11 +39,11 @@ function load(data, name, token) {
   shell.opened(name, token);
 }
 async function openBytes(buf, name, token) {
-  const r = await xlsxToUniver(buf, name, await stripDrawings(buf)), cr = await readCharts(buf);
-  // 圖表全部讀得返（直條 / 橫條 / 折線 / 區域 / 圓形）就唔算「唔支援嘅內容」
-  lossy = r.lossy.filter(k => k !== 'chart' || cr.unsupported);
+  const r = await xlsxToUniver(buf, name, await stripDrawings(buf)), cr = await readCharts(buf), ir = await readImages(buf);
+  // 圖表全部讀得返（直條 / 橫條 / 折線 / 區域 / 圓形）、圖片全部讀得返，就唔算「唔支援嘅內容」
+  lossy = r.lossy.filter(k => (k !== 'chart' || cr.unsupported) && (k !== 'image' || ir.unsupported || !ir.images.length));
   load(r.data, name, token);
-  if (cr.charts.length) setTimeout(() => { try { charts.load(cr.charts); shell.setDirty(false); } catch (e) { console.error(e); } }, 300);
+  if (cr.charts.length || ir.images.length) setTimeout(() => { try { charts.load(cr.charts); charts.loadImages(ir.images); shell.setDirty(false); } catch (e) { console.error(e); } }, 300);
   if (lossy.length) dialog(T('sh_lossy_t'), T('sh_lossy', lossy.map(k => T('sh_l_' + k)).join('、')));
 }
 function newDoc() { lossy = []; load(blankWorkbook(T('sh_untitled'), T('sh_sheet') + '1'), T('sh_untitled') + '.xlsx', null); }
@@ -54,7 +54,7 @@ async function getBytes() {
     try { const s = w.getSheetBySheetId(id), dr = s.getDataRange(), fs = dr.getFormulas(), r0 = dr.getRow(), c0 = dr.getColumn(); fs.forEach((row, i) => row.forEach((f, j) => { if (f) out[(r0 + i) + ',' + (c0 + j)] = f; })); } catch (e) { console.error(e); }
     return out;
   });
-  return addCharts(bytes, charts.forSave());   // 圖表寫做真正嘅 Excel 圖表
+  return addCharts(bytes, charts.forSave(), charts.imagesForSave());   // 圖表寫做真正嘅 Excel 圖表；圖片寫返入去
 }
 /** 而家工作表有資料嗰範圍嘅值（顯示用）。 */
 function grid(max = 400) {
@@ -124,6 +124,11 @@ function renameSheet() {
   const box = el('div'); const i = el('input'); i.type = 'text'; i.value = sht().getSheetName(); box.appendChild(i);
   dialog(T('sh_rename'), box, [[T('cancel')], [T('ok'), () => { const v = i.value.trim(); if (v) sht().setName(v); }, true]]);
 }
+function pickImage() {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/png,image/jpeg,image/gif,image/bmp,image/webp';
+  i.onchange = () => { if (i.files && i.files[0]) charts.insertImage(i.files[0]).catch(e => { console.error(e); toast(T('im_bad'), 5000); }); };
+  i.click();
+}
 function insertFn(name) { const r = sel(); if (!r) return; const s = sht(), r0 = r.getRow(), c0 = r.getColumn(), nr = r.getHeight(), nc = r.getWidth();
   if (nr * nc > 1) { const tgt = s.getRange(r0 + nr, c0); tgt.setValue({ f: '=' + name + '(' + colName(c0) + (r0 + 1) + ':' + colName(c0 + nc - 1) + (r0 + nr) + ')' }); }
   else r.setValue({ f: '=' + name + '()' }); }
@@ -147,6 +152,7 @@ const MENUS = [
     { label: T('sh_row_above'), run: () => rowsCols('ra') }, { label: T('sh_row_below'), run: () => rowsCols('rb') }, { label: T('sh_col_left'), run: () => rowsCols('cl') }, { label: T('sh_col_right'), run: () => rowsCols('cr') }, '-',
     { label: T('sh_newsheet'), run: () => wbk().create(T('sh_sheet') + (wbk().getSheets().length + 1), 1000, 26) }, '-',
     { label: T('ch_insert'), icon: '📊', sub: charts.TYPES.map(t => ({ label: T('ch_t_' + t), run: () => charts.editDialog(null, t) })) },
+    { label: T('im_insert'), icon: '🖼', run: pickImage },
     { label: T('sh_function'), icon: 'Σ', sub: ['SUM', 'AVERAGE', 'COUNT', 'MAX', 'MIN'].map(f => ({ label: f, run: () => insertFn(f) })) }] },
   { label: T('m_format'), items: () => [
     { label: T('sh_number'), sub: [{ label: T('sh_n_auto'), run: fmt('General') }, { label: T('sh_n_num'), key: '1,000.12', run: fmt('#,##0.00') }, { label: T('sh_n_pct'), key: '10.12%', run: fmt('0.00%') },

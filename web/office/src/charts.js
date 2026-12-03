@@ -63,7 +63,7 @@ function place() {
   let zoom = 1; try { zoom = s.getZoom(); } catch (e) { }
   Object.assign(layer.style, { left: cr.left - st.left + HDR_W * zoom + 'px', top: cr.top - st.top + HDR_H * zoom + 'px', width: Math.max(0, cr.width - HDR_W * zoom) + 'px', height: Math.max(0, cr.height - HDR_H * zoom) + 'px' });
   const lr = layer.getBoundingClientRect();
-  for (const ch of charts) {
+  for (const ch of [...charts, ...images]) {
     const on = ch.sheetId === sid; ch.el.style.display = on ? '' : 'none'; if (!on) continue;
     const a = anchorOf(ch);
     let rect; try { rect = s.getRange(a.row, a.col).getCellRect(); } catch (e) { rect = null; }
@@ -76,7 +76,7 @@ function place() {
 function draw(ch) { try { if (ch.chart) ch.chart.destroy(); ch.chart = new Chart(ch.el.querySelector('canvas'), config(ch)); } catch (e) { console.error(e); } }
 export function refresh(data = true) { if (!layer) return; place(); if (data) for (const ch of charts) if (ch.el.style.display !== 'none' && ch.chart) { const c = config(ch); ch.chart.data = c.data; ch.chart.update('none'); } else if (ch.el.style.display !== 'none') draw(ch); }
 const later = (data = true) => { clearTimeout(timer); timer = setTimeout(() => refresh(data), 60); };
-function select(id) { selId = id; for (const ch of charts) ch.el.classList.toggle('sel', ch.id === id); }
+function select(id) { selId = id; for (const ch of [...charts, ...images]) ch.el.classList.toggle('sel', ch.id === id); }
 
 function mount(ch) {
   const d = el('div', 'rchart'); d.innerHTML = '<div class="rc-tools"><button class="rb" data-a="edit">✎</button><button class="rb" data-a="del">🗑</button></div><div class="rc-body"><canvas></canvas></div><div class="rc-hd"></div>';
@@ -98,7 +98,62 @@ function mount(ch) {
 function push(ch) { ch.id = 'c' + (seq++); mount(ch); charts.push(ch); place(); draw(ch); return ch; }
 export function remove(id) { const i = charts.findIndex(c => c.id === id); if (i < 0) return; const ch = charts[i]; if (ch.chart) ch.chart.destroy(); ch.el.remove(); charts.splice(i, 1); selId = null; shell.setDirty(); }
 export function removeAt(i) { if (charts[i]) remove(charts[i].id); }
-export function clear() { for (const ch of charts) { if (ch.chart) ch.chart.destroy(); ch.el.remove(); } charts = []; selId = null; }
+export function clear() { for (const ch of charts) { if (ch.chart) ch.chart.destroy(); ch.el.remove(); } charts = []; for (const im of images) { im.el.remove(); URL.revokeObjectURL(im.url); } images = []; selId = null; }
+
+// ---------- 圖片：同圖表一樣浮喺格仔上面，可以拖、改大細、刪除；儲存時寫返入 xlsx ----------
+let images = [];
+const MIME = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml' };
+function mountImage(im) {
+  const d = el('div', 'rchart rimg'); d.innerHTML = '<div class="rc-tools"><button class="rb" data-a="del">🗑</button></div><img draggable="false" alt=""><div class="rc-hd"></div>';
+  d.querySelector('[data-a=del]').title = T('im_delete');
+  d.querySelector('[data-a=del]').onclick = e => { e.stopPropagation(); removeImage(im.id); };
+  d.querySelector('img').src = im.url;
+  d.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('.rc-tools')) return;
+    e.preventDefault(); e.stopPropagation(); select(im.id);
+    const rs = e.target.classList.contains('rc-hd'), sx = e.clientX, sy = e.clientY, o = { x: im.x, y: im.y, w: im.w, h: im.h }, z = im.zoom || 1; let moved = false;
+    const mv = ev => { const dx = (ev.clientX - sx) / z, dy = (ev.clientY - sy) / z; if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return; moved = true;
+      if (rs) { const k = Math.max(16 / o.w, 16 / o.h, ev.shiftKey ? (o.w + dx) / o.w : Math.max((o.w + dx) / o.w, (o.h + dy) / o.h)); im.w = o.w * k; im.h = o.h * k; }   // 改大細保持比例
+      else { im.x = Math.max(0, o.x + dx); im.y = Math.max(0, o.y + dy); } place(); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) shell.setDirty(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  });
+  im.el = d; layer.appendChild(d);
+}
+function pushImage(im) { im.id = 'i' + (seq++); im.url = URL.createObjectURL(new Blob([im.bytes], { type: MIME[im.ext] || 'image/png' })); mountImage(im); images.push(im); place(); return im; }
+export function removeImage(id) { const i = images.findIndex(x => x.id === id); if (i < 0) return; images[i].el.remove(); URL.revokeObjectURL(images[i].url); images.splice(i, 1); selId = null; shell.setDirty(); }
+export const imageCount = () => images.length;
+/** 開檔：xlsx-charts.readImages 讀到嘅圖片。 */
+export function loadImages(parsed) {
+  for (const p of parsed) {
+    const s = wb().getSheetByName(p.sheet); if (!s) continue;
+    let x, y, w = 100, h = 100;
+    if (p.anchor.abs) { x = p.anchor.abs.x; y = p.anchor.abs.y; }
+    else { const f = p.anchor.from; x = startOf(colW(s), f.col) + f.dx; y = startOf(rowH(s), f.row) + f.dy; }
+    if (p.anchor.ext) { w = p.anchor.ext.w; h = p.anchor.ext.h; }
+    else if (p.anchor.to) { w = startOf(colW(s), p.anchor.to.col) + p.anchor.to.dx - x; h = startOf(rowH(s), p.anchor.to.row) + p.anchor.to.dy - y; }
+    pushImage({ sheetId: s.getSheetId(), bytes: p.bytes, ext: p.ext, x, y, w: Math.max(8, w), h: Math.max(8, h) });
+  }
+  select(null);
+}
+/** 插入圖片（檔案）：放喺而家揀咗嗰格，最大 320 像素。 */
+export async function insertImage(file) {
+  const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/gif': 'gif', 'image/bmp': 'bmp', 'image/webp': 'webp' })[file.type];
+  if (!ext) { toast(T('im_bad'), 5000); return; }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const size = await new Promise(ok => { const i = new Image(), u = URL.createObjectURL(file); i.onload = () => { ok({ w: i.naturalWidth, h: i.naturalHeight }); URL.revokeObjectURL(u); }; i.onerror = () => { ok(null); URL.revokeObjectURL(u); }; i.src = u; });
+  if (!size) { toast(T('im_bad'), 5000); return; }
+  const s = wb().getActiveSheet(), r = s.getSelection() && s.getSelection().getActiveRange();
+  const k = Math.min(1, 320 / Math.max(size.w, size.h));
+  const im = pushImage({ sheetId: s.getSheetId(), bytes, ext, x: r ? startOf(colW(s), r.getColumn()) : 0, y: r ? startOf(rowH(s), r.getRow()) : 0, w: size.w * k, h: size.h * k });
+  shell.setDirty(); select(im.id);
+}
+/** 儲存用：{ 工作表名: [{ anchor, bytes, ext }] } */
+export function imagesForSave() {
+  const out = {};
+  for (const im of images) { const s = sheetById(im.sheetId); if (!s) continue; (out[s.getSheetName()] = out[s.getSheetName()] || []).push({ anchor: anchorOf(im), bytes: im.bytes, ext: im.ext }); }
+  return out;
+}
 export const count = () => charts.length;
 export const list = () => charts.map((c, i) => ({ n: i + 1, type: c.type, title: c.title, sheet: sheetById(c.sheetId) ? sheetById(c.sheetId).getSheetName() : '', range: c.range || c.series.map(s => s.val.a1).join(',') }));
 
@@ -168,4 +223,6 @@ export function init(univerAPI) {
   addEventListener('resize', () => later(false));
   new ResizeObserver(() => later(false)).observe($('stage'));
   $('stage').addEventListener('pointerdown', e => { if (!e.target.closest('.rchart')) select(null); }, true);
+  // 揀住圖片撳 Delete：刪除
+  addEventListener('keydown', e => { if ((e.key === 'Delete' || e.key === 'Backspace') && selId && selId[0] === 'i' && !/INPUT|TEXTAREA/.test((e.target.tagName || ''))) { e.preventDefault(); e.stopPropagation(); removeImage(selId); } }, true);
 }

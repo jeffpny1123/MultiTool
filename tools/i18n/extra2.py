@@ -3589,4 +3589,8 @@ E2 += [
 ('虛擬定位：內置網頁問位置時，答 VPN 所在地（唔會用你真實位置）', '虛擬定位：內建網頁要求位置時，提供 VPN 所在地（不會使用你的真實位置）', 'Virtual location: built-in web pages that ask for your location get the VPN location (never your real one)'),
 # ---- 開檔交俾已開嘅程式 ----
 ('拉比工具箱已經開緊，但係交唔到檔案俾佢（可能佢以系統管理員身分運行）。請閂咗佢再開一次檔案。', '拉比工具箱已在執行，但無法將檔案交給它（它可能以系統管理員身分執行）。請先關閉它，再重新開啟檔案。', "Rabi Toolkit is already running but the file couldn't be passed to it (it may be running as administrator). Close it and open the file again."),
+# ---- 試算表圖片 ----
+('圖片…', '圖片…', 'Image…'),
+('刪除圖片', '刪除圖片', 'Delete image'),
+('呢個圖片格式唔支援（可以用 PNG、JPG、GIF、BMP、WebP）', '不支援此圖片格式（可使用 PNG、JPG、GIF、BMP、WebP）', "This image format isn't supported (use PNG, JPG, GIF, BMP or WebP)"),
 ]

@@ -3784,5 +3784,8 @@
 "連線至：": "Conectado a: ",
 "開咗之後，成個工具箱嘅連線（內置網頁、下載、AI、郵件、更新，同埋佢開嘅工具）都經你嘅 VPN，你部電腦其他程式唔受影響。NordVPN 貼一次 token 就可以一鍵連接；Surfshark 等用佢哋提供嘅 WireGuard 設定檔或者 SOCKS5 代理，唔使開佢哋個 app。": "Quando ativada, todas as conexões do kit (páginas integradas, downloads, IA, e-mail, atualizações e as ferramentas que ele abre) passam pela sua VPN; os outros programas do PC não são afetados. O NordVPN conecta com um clique depois de colar um token uma vez; para Surfshark e outros, use o arquivo WireGuard ou proxy SOCKS5 deles, sem abrir o app.",
 "虛擬定位：內置網頁問位置時，答 VPN 所在地（唔會用你真實位置）": "Localização virtual: páginas integradas que pedirem sua localização recebem a da VPN (nunca a real)",
-"拉比工具箱已經開緊，但係交唔到檔案俾佢（可能佢以系統管理員身分運行）。請閂咗佢再開一次檔案。": "O Rabi Toolkit já está aberto, mas não foi possível passar o arquivo (talvez esteja rodando como administrador). Feche-o e abra o arquivo novamente."
+"拉比工具箱已經開緊，但係交唔到檔案俾佢（可能佢以系統管理員身分運行）。請閂咗佢再開一次檔案。": "O Rabi Toolkit já está aberto, mas não foi possível passar o arquivo (talvez esteja rodando como administrador). Feche-o e abra o arquivo novamente.",
+"圖片…": "Imagem…",
+"刪除圖片": "Excluir imagem",
+"呢個圖片格式唔支援（可以用 PNG、JPG、GIF、BMP、WebP）": "Este formato de imagem não é compatível (use PNG, JPG, GIF, BMP ou WebP)"
 }

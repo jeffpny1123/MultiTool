@@ -75,7 +75,9 @@ export async function xlsxToUniver(buffer, name, clean) {
         else if (typeof v === 'number') { out.v = v; out.t = 2; }
         else if (v != null && v !== '') { out.v = String(v); out.t = 1; }
         const s = sid(st); if (s) out.s = s;
-        if (out.v === undefined && !out.f && !out.s) return;
+        // 儲存格註解（Excel 嘅綠色 / 紅色角）：跟住儲存格保留，儲存時寫返
+        const nt = noteText(cell.note); if (nt) out.custom = { note: nt };
+        if (out.v === undefined && !out.f && !out.s && !out.custom) return;
         (cellData[r - 1] = cellData[r - 1] || {})[c - 1] = out;
         if (r > maxR) maxR = r; if (c > maxC) maxC = c;
       });
@@ -93,6 +95,12 @@ export async function xlsxToUniver(buffer, name, clean) {
   });
   if (!n) return { data: blankWorkbook(name), lossy: [] };
   return { data, lossy: [...lossy] };
+}
+function noteText(n) {
+  if (!n) return '';
+  if (typeof n === 'string') return n;
+  if (Array.isArray(n.texts)) return n.texts.map(t => t.text || '').join('');
+  return '';
 }
 export function colNum(s) { let n = 0; for (const ch of s) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; }
 export function colName(n) { let s = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; }
@@ -125,6 +133,7 @@ export async function univerToXlsx(snap, formulas) {
       if (f && typeof f === 'string' && f[0] === '=') cell.value = { formula: f.slice(1), result: v === undefined ? undefined : v };
       else if (v !== undefined && v !== null && v !== '') cell.value = v;
       styleOut(typeof cd.s === 'string' ? styles[cd.s] : cd.s, cell);
+      if (cd.custom && typeof cd.custom.note === 'string' && cd.custom.note) cell.note = cd.custom.note;
     }
     for (const [c, cd] of Object.entries(sh.columnData || {})) { if (!cd) continue; const col = ws.getColumn(+c + 1); if (cd.w) col.width = Math.max(1, (cd.w - 5) / 7); if (cd.hd) col.hidden = true; }
     for (const [r, rd] of Object.entries(sh.rowData || {})) { if (!rd) continue; const row = ws.getRow(+r + 1); const h = rd.h || (rd.ia === 0 ? 0 : 0); if (h && h !== (sh.defaultRowHeight || 24)) row.height = h * 0.75; if (rd.hd) row.hidden = true; }
