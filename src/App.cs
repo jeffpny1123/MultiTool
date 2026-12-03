@@ -30,7 +30,7 @@ internal static class Program
     /// 內部版本編號：每次發佈都要加大（同顯示嘅版本號無關）。自動更新用佢判斷新舊，
     /// 咁顯示嘅版本號以後點改（例如轉做 0.x）都唔會影響更新。發佈時 publish_release.py 會寫入 Release 說明。
     /// </summary>
-    public const int Build = 259;
+    public const int Build = 260;
     /// <summary>開發者名：只用喺檔案內容資訊同發佈，介面唔顯示。</summary>
     public const string Author = "白兔糖v3v";
     /// <summary>介面顯示嘅聯絡電郵（設定頁「聯絡 Jeff」）。</summary>

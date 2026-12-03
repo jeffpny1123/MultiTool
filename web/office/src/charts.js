@@ -61,15 +61,27 @@ function place() {
   if (!cv) return;
   const st = $('stage').getBoundingClientRect(), cr = cv.getBoundingClientRect();
   let zoom = 1; try { zoom = s.getZoom(); } catch (e) { }
-  Object.assign(layer.style, { left: cr.left - st.left + HDR_W * zoom + 'px', top: cr.top - st.top + HDR_H * zoom + 'px', width: Math.max(0, cr.width - HDR_W * zoom) + 'px', height: Math.max(0, cr.height - HDR_H * zoom) + 'px' });
-  const lr = layer.getBoundingClientRect();
+  // 圖層蓋住成個格仔畫布；位置用「工作表座標 − 捲動」計（getCellRect 係未捲動、包括欄名列 / 列號欄嘅座標）
+  Object.assign(layer.style, { left: cr.left - st.left + 'px', top: cr.top - st.top + 'px', width: cr.width + 'px', height: cr.height + 'px' });
+  let ss = { sheetViewStartRow: 0, sheetViewStartColumn: 0, offsetX: 0, offsetY: 0 }; try { ss = s.getScrollState() || ss; } catch (e) { }
+  let fz = null; try { fz = s.getFreeze(); } catch (e) { }
+  const fr = fz && fz.ySplit > 0 ? fz.startRow : 0, fc = fz && fz.xSplit > 0 ? fz.startColumn : 0;
+  const scrollY = startOf(rowH(s), ss.sheetViewStartRow) + (ss.offsetY || 0), scrollX = startOf(colW(s), ss.sheetViewStartColumn) + (ss.offsetX || 0);
+  // 凍結咗嘅列 / 欄嘅底線（畫面座標）：捲動嘅物件唔可以蓋過去
+  const lineY = (HDR_H + (fr > 0 ? startOf(rowH(s), fr) : 0)) * zoom, lineX = (HDR_W + (fc > 0 ? startOf(colW(s), fc) : 0)) * zoom;
   for (const ch of [...charts, ...images]) {
     const on = ch.sheetId === sid; ch.el.style.display = on ? '' : 'none'; if (!on) continue;
     const a = anchorOf(ch);
     let rect; try { rect = s.getRange(a.row, a.col).getCellRect(); } catch (e) { rect = null; }
     if (!rect) { ch.el.style.display = 'none'; continue; }
-    // getCellRect 係相對主畫布左上角
-    Object.assign(ch.el.style, { left: cr.left + rect.left - lr.left + a.dx * zoom + 'px', top: cr.top + rect.top - lr.top + a.dy * zoom + 'px', width: ch.w * zoom + 'px', height: ch.h * zoom + 'px' });
+    // 大部分喺凍結線下面 / 右面就當捲動區嘅物件（例如圖片頂部少少伸咗入凍結咗嘅標題列）
+    const frY = HDR_H + (fr > 0 ? startOf(rowH(s), fr) : 0), frX = HDR_W + (fc > 0 ? startOf(colW(s), fc) : 0);
+    const mainY = a.row >= fr || rect.top + a.dy + ch.h / 2 > frY, mainX = a.col >= fc || rect.left + a.dx + ch.w / 2 > frX;
+    const x = (rect.left + a.dx - (mainX ? scrollX : 0)) * zoom, y = (rect.top + a.dy - (mainY ? scrollY : 0)) * zoom, w = ch.w * zoom, h = ch.h * zoom;
+    // 捲到凍結區 / 欄名列後面嗰部分剪走
+    const ct = Math.max(0, (mainY ? lineY : HDR_H * zoom) - y), cl = Math.max(0, (mainX ? lineX : HDR_W * zoom) - x);
+    if (ct >= h || cl >= w) { ch.el.style.display = 'none'; continue; }
+    Object.assign(ch.el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', clipPath: ct || cl ? `inset(${ct}px 0 0 ${cl}px)` : '' });
     ch.zoom = zoom;
   }
 }
@@ -218,7 +230,12 @@ export function init(univerAPI) {
   api = univerAPI;
   layer = el('div'); layer.id = 'chartLayer'; $('stage').appendChild(layer);
   const E = api.Event;
-  for (const ev of [E.Scroll, E.SheetZoomChanged, E.SheetSkeletonChanged, E.ActiveSheetChanged]) if (ev) try { api.addEvent(ev, () => later(false)); } catch (e) { }
+  let raf = 0; const now = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; place(); }); };
+  if (E.Scroll) try { api.addEvent(E.Scroll, now); } catch (e) { }
+  for (const ev of [E.SheetZoomChanged, E.SheetSkeletonChanged, E.ActiveSheetChanged]) if (ev) try { api.addEvent(ev, () => later(false)); } catch (e) { }
+  // 保險：Univer 有啲捲動（例如拖捲軸、跳去某格）唔一定出 Scroll 事件，捲輪 / 拖完都再排一次
+  $('stage').addEventListener('wheel', () => setTimeout(now, 0), { passive: true });
+  addEventListener('pointerup', () => setTimeout(now, 0));
   try { api.addEvent(E.CommandExecuted, e => { if (charts.length && e.type === 2) later(true); }); } catch (e) { }
   addEventListener('resize', () => later(false));
   new ResizeObserver(() => later(false)).observe($('stage'));
