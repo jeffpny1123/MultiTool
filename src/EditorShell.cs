@@ -123,8 +123,12 @@ internal static class EdShell
     }
 
     /// <summary>MultiTool 已經開咗：交俾佢開，成功就 true。</summary>
+    /// <summary>上一次 TrySend 係唔係因為冇權限而失敗（例如開緊嗰個係以系統管理員身分運行）。</summary>
+    public static bool LastDenied;
+
     public static bool TrySend(string[] files)
     {
+        LastDenied = false;
         try
         {
             using var c = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
@@ -135,7 +139,31 @@ internal static class EdShell
             c.Flush();
             return true;
         }
+        catch (UnauthorizedAccessException) { LastDenied = true; return false; }
         catch { return false; }
+    }
+
+    /// <summary>
+    /// 開 pipe：明確俾同一個用戶寫入（加低完整性標籤），咁就算主程式以系統管理員身分運行，
+    /// 由檔案總管（普通權限）開嘅檔案都交得過嚟。
+    /// </summary>
+    private static NamedPipeServerStream CreatePipe()
+    {
+        string sid = "";
+        try { sid = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value; } catch { }
+        // 先試加低完整性標籤（管理員身分時要；冇權限設標籤就唔加），再試淨係俾同一個用戶，最後用預設
+        if (sid.Length > 0)
+            foreach (var label in new[] { "S:(ML;;NW;;;LW)", "" })
+            {
+                try
+                {
+                    var sec = new PipeSecurity();
+                    sec.SetSecurityDescriptorSddlForm($"D:(A;;GA;;;{sid})(A;;GA;;;SY)(A;;GA;;;BA){label}");
+                    return NamedPipeServerStreamAcl.Create(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.None, 0, 0, sec);
+                }
+                catch { }
+            }
+        return new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte);
     }
 
     /// <summary>主程式：聽其他 MultiTool 交過嚟嘅檔案。</summary>
@@ -147,7 +175,7 @@ internal static class EdShell
             {
                 try
                 {
-                    using var s = new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte);
+                    using var s = CreatePipe();
                     s.WaitForConnection();
                     using var ms = new MemoryStream();
                     s.CopyTo(ms);

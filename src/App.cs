@@ -67,7 +67,16 @@ internal static class Program
         if (!AcquireSingle(argv.Contains("--restart") ? 15000 : 0))
         {
             var msg = edit ?? new[] { Video.EdShell.ShowMsg };
-            for (int i = 0; i < 10 && !Video.EdShell.TrySend(msg); i++) System.Threading.Thread.Sleep(500);
+            bool sent = false;
+            for (int i = 0; i < 10 && !(sent = Video.EdShell.TrySend(msg)); i++)
+            {
+                if (Video.EdShell.LastDenied) break;   // 冇權限：再試都冇用
+                System.Threading.Thread.Sleep(300);
+            }
+            // 交唔到俾開緊嗰個（例如佢以系統管理員身分運行）：講清楚，唔好靜靜雞走
+            if (!sent && edit != null)
+                MessageBox.Show(Lang.T("拉比工具箱已經開緊，但係交唔到檔案俾佢（可能佢以系統管理員身分運行）。請閂咗佢再開一次檔案。"), AppName,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         PendingEdit = edit;

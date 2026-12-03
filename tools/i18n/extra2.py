@@ -3587,4 +3587,6 @@ E2 += [
 ('開咗之後，成個工具箱嘅連線（內置網頁、下載、AI、郵件、更新，同埋佢開嘅工具）都經你嘅 VPN，你部電腦其他程式唔受影響。NordVPN 貼一次 token 就可以一鍵連接；Surfshark 等用佢哋提供嘅 WireGuard 設定檔或者 SOCKS5 代理，唔使開佢哋個 app。', '開啟後，整個工具箱的連線（內建網頁、下載、AI、郵件、更新，以及它開啟的工具）都會經過你的 VPN，電腦上其他程式不受影響。NordVPN 只需貼上一次 token 即可一鍵連接；Surfshark 等則使用其提供的 WireGuard 設定檔或 SOCKS5 代理，無須開啟它們的 App。', "When on, all of the toolkit's connections (built-in web pages, downloads, AI, email, updates and the tools it opens) go through your VPN; other programs on your PC are not affected. NordVPN connects in one click after you paste a token once; for Surfshark and others, use their WireGuard config file or SOCKS5 proxy — no need to open their app."),
 # ---- 虛擬定位 ----
 ('虛擬定位：內置網頁問位置時，答 VPN 所在地（唔會用你真實位置）', '虛擬定位：內建網頁要求位置時，提供 VPN 所在地（不會使用你的真實位置）', 'Virtual location: built-in web pages that ask for your location get the VPN location (never your real one)'),
+# ---- 開檔交俾已開嘅程式 ----
+('拉比工具箱已經開緊，但係交唔到檔案俾佢（可能佢以系統管理員身分運行）。請閂咗佢再開一次檔案。', '拉比工具箱已在執行，但無法將檔案交給它（它可能以系統管理員身分執行）。請先關閉它，再重新開啟檔案。', "Rabi Toolkit is already running but the file couldn't be passed to it (it may be running as administrator). Close it and open the file again."),
 ]

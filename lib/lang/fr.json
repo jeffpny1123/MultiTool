@@ -3783,5 +3783,6 @@
 "連緊 NordVPN，揀緊最快嘅伺服器…": "Connexion à NordVPN et choix du serveur le plus rapide…",
 "連線至：": "Connecté à : ",
 "開咗之後，成個工具箱嘅連線（內置網頁、下載、AI、郵件、更新，同埋佢開嘅工具）都經你嘅 VPN，你部電腦其他程式唔受影響。NordVPN 貼一次 token 就可以一鍵連接；Surfshark 等用佢哋提供嘅 WireGuard 設定檔或者 SOCKS5 代理，唔使開佢哋個 app。": "Une fois activé, toutes les connexions de la boîte à outils (pages intégrées, téléchargements, IA, e-mail, mises à jour et outils lancés) passent par votre VPN ; les autres programmes du PC ne sont pas concernés. NordVPN se connecte en un clic après avoir collé un jeton une fois ; pour Surfshark et les autres, utilisez leur fichier WireGuard ou leur proxy SOCKS5, sans ouvrir leur application.",
-"虛擬定位：內置網頁問位置時，答 VPN 所在地（唔會用你真實位置）": "Position virtuelle : les pages intégrées qui demandent votre position reçoivent celle du VPN (jamais la vraie)"
+"虛擬定位：內置網頁問位置時，答 VPN 所在地（唔會用你真實位置）": "Position virtuelle : les pages intégrées qui demandent votre position reçoivent celle du VPN (jamais la vraie)",
+"拉比工具箱已經開緊，但係交唔到檔案俾佢（可能佢以系統管理員身分運行）。請閂咗佢再開一次檔案。": "Rabi Toolkit est déjà ouvert, mais le fichier n'a pas pu lui être transmis (il s'exécute peut-être en administrateur). Fermez-le puis rouvrez le fichier."
 }
